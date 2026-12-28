@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>fast_palette — Color at 120Hz</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Full-viewport reactive ambient mesh aura -->
+  <div class="ambient-backdrop" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <!-- Minimal translucent Apple-style nav -->
+  <header class="nav">
+    <a href="#hero" class="brand">
+      <span class="brand-prism" id="brandPrism"></span>
+      <span>fast_palette</span>
+    </a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#race">Race</a>
+      <a href="#xray">Engine</a>
+      <a href="#quality">Fidelity</a>
+      <a href="#realtime">Live 60fps</a>
+      <a href="#experimental">Lab</a>
+      <a href="#tradeoffs">Trade-offs</a>
+    </nav>
+    <button class="install-chip" id="navCopy" title="Copy package command">
+      <span>flutter pub add fast_palette</span>
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+      </svg>
+    </button>
+  </header>
+
+  <main>
+    <!-- ==================== CHAPTER 1: HERO (SCROLL + AUTOPLAY) ==================== -->
+    <section class="hero-track" id="hero">
+      <div class="hero-sticky">
+        <div class="hero-inner">
+          <div class="eyebrow">C99 SIMD · Oklab · Zero GPU Readback</div>
+          <h1 class="hero-title">Color at 120Hz.</h1>
+
+          <div class="hero-stage" id="heroStage">
+            <div class="hero-frame">
+              <img id="heroImgA" class="hero-img active" src="assets/tokyo.jpg" alt="Editorial showcase photograph" />
+              <img id="heroImgB" class="hero-img" src="assets/wave.jpg" alt="" aria-hidden="true" />
+              <div class="hero-hud">
+                <div class="hero-swatches" id="heroSwatches"></div>
+                <div class="hero-badge" id="heroBadge">5.5 ms</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="photo-switcher" id="heroSwitcher" role="tablist" aria-label="Select photo"></div>
+
+          <a href="#race" class="scroll-cue" aria-label="Scroll to explore">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M6 9l6 6 6-6"/>
+            </svg>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== CHAPTER 2: LIVE LOAD RACE ==================== -->
+    <section class="section race-section" id="race">
+      <div class="section-head">
+        <h2>Watch them finish.</h2>
+        <div class="controls-bar">
+          <div class="seg-group" id="raceFormatGroup" role="group" aria-label="Image format">
+            <button class="seg active" data-format="jpeg4kProg">4K Progressive</button>
+            <button class="seg" data-format="jpeg4kBase">4K Baseline</button>
+            <button class="seg" data-format="jpegHd">HD JPEG</button>
+            <button class="seg" data-format="png1080">1080p PNG</button>
+          </div>
+          <div class="seg-group" id="raceDeviceGroup" role="group" aria-label="Target device">
+            <button class="seg active" data-device="ios">iOS</button>
+            <button class="seg" data-device="android">Android AOT</button>
+            <button class="seg" data-device="macos">macOS</button>
+          </div>
+          <div class="race-actions">
+            <button class="pill-btn primary" id="replayRace">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+              <span>Replay</span>
+            </button>
+            <label class="pill-btn" for="customImageInput">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Your Photo</span>
+              <input id="customImageInput" type="file" accept="image/*" hidden />
+            </label>
+          </div>
+        </div>
+        <div class="race-caption">1× real-time replay of measured native timings &amp; real extracted palettes</div>
+      </div>
+
+      <div class="race-grid" id="raceGrid"></div>
+    </section>
+
+    <!-- ==================== CHAPTER 3: SCROLL ARCHITECTURE X-RAY ==================== -->
+    <section class="xray-track" id="xray">
+      <div class="xray-sticky">
+        <div class="section-head compact">
+          <h2>Skip 98% of the pixels.</h2>
+        </div>
+        <div class="xray-canvas-wrap">
+          <canvas id="xrayCanvas"></canvas>
+        </div>
+        <div class="xray-progress-bar">
+          <div class="xray-progress-fill" id="xrayProgressFill"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== CHAPTER 4: VISUAL FIDELITY DIFF (SCROLL-WIPED) ==================== -->
+    <section class="quality-track" id="quality">
+      <div class="quality-sticky">
+        <div class="section-head compact">
+          <h2>Faster. Never muddier.</h2>
+          <div class="controls-bar">
+            <div class="photo-switcher compact" id="qualityPhotoGroup" role="tablist" aria-label="Select comparison photo"></div>
+            <div class="seg-group" id="qualityCompGroup">
+              <button class="seg active" data-comp="palette_generator_master">vs palette_generator_master</button>
+              <button class="seg" data-comp="palette_generator">vs palette_generator</button>
+              <button class="seg" data-comp="palette_generator_plus">vs palette_generator_plus</button>
+              <button class="seg" data-comp="flutter_resize">vs QuantizerCelebi</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="compare-stage" id="compareStage">
+          <canvas id="compareLeftCanvas" class="compare-canvas"></canvas>
+          <div class="compare-right-clip" id="compareRightClip">
+            <canvas id="compareRightCanvas" class="compare-canvas"></canvas>
+          </div>
+          <div class="compare-label left">
+            <span class="dot-good"></span>
+            <span>fast_palette · Oklab (16)</span>
+          </div>
+          <div class="compare-label right">
+            <span class="dot-comp"></span>
+            <span id="compareRightTitle">palette_generator_master</span>
+          </div>
+          <div class="compare-divider" id="compareDivider" role="slider" aria-label="Comparison split" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" tabindex="0">
+            <div class="compare-handle">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M9 18l-6-6 6-6"/><path d="M15 6l6 6-6 6"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="swatch-comparison">
+          <div class="swatch-row-card highlight">
+            <div class="swatch-row-label">fast_palette</div>
+            <div class="swatch-strip" id="qualitySwatchesLeft"></div>
+          </div>
+          <div class="swatch-row-card">
+            <div class="swatch-row-label" id="qualitySwatchesRightLabel">palette_generator_master</div>
+            <div class="swatch-strip" id="qualitySwatchesRight"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== CHAPTER 5: REAL-TIME VIDEO HALO DEMO (SCROLL-DRIVEN SCENE JUMPS) ==================== -->
+    <section class="realtime-track" id="realtime">
+      <div class="realtime-sticky">
+        <div class="section-head compact">
+          <h2>Built for live video.</h2>
+          <div class="controls-bar">
+            <div class="seg-group" id="motionSceneGroup">
+              <button class="seg active" data-scene="fluid">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
+                <span>Fluid Loop</span>
+              </button>
+              <button class="seg" data-scene="caustics">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 10.5l-5.1 3.7 1.9 5.8L12 16.4 7.2 20l1.9-5.8L4 10.5l6.1-1.7z"/></svg>
+                <span>Prism Waves</span>
+              </button>
+              <button class="seg" data-scene="camera">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span>Live Camera</span>
+              </button>
+            </div>
+            <div class="seg-group" id="motionCompGroup">
+              <button class="seg active" data-comp="palette_generator">vs palette_generator</button>
+              <button class="seg" data-comp="palette_generator_plus">vs palette_generator_plus</button>
+              <button class="seg" data-comp="flutter_default">vs ColorScheme</button>
+              <button class="seg" data-comp="flutter_resize">vs Resize(112)</button>
+            </div>
+            <label class="pill-btn" for="customVideoInput">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+              <span>Your Video</span>
+              <input id="customVideoInput" type="file" accept="video/*" hidden />
+            </label>
+          </div>
+        </div>
+
+        <video id="reelVideo" autoplay loop muted playsinline crossorigin="anonymous" hidden></video>
+        <video id="cameraVideo" autoplay playsinline muted hidden></video>
+
+        <div class="halo-arena">
+          <!-- LEFT: fast_palette 60fps isolated OLED halo -->
+          <div class="halo-stage fast-stage">
+            <div class="halo-top-bar">
+              <span class="halo-pill good">
+                <span class="pulse-dot live"></span>
+                <span>fast_palette</span>
+              </span>
+              <span class="halo-lag good" id="haloLagLeft">60 fps · 0 ms lag</span>
+            </div>
+            <div class="halo-video-wrap">
+              <div class="halo-glow" id="haloGlowLeft"></div>
+              <div class="halo-frame" id="haloFrameLeft">
+                <canvas id="videoCanvasLeft" width="512" height="288"></canvas>
+              </div>
+            </div>
+            <div class="halo-bottom">
+              <div class="live-swatches" id="motionSwatchesLeft"></div>
+              <canvas class="fps-spark" id="fpsSparkLeft" width="220" height="18"></canvas>
+            </div>
+          </div>
+
+          <!-- RIGHT: Competitor lagging halo on the exact same video frame -->
+          <div class="halo-stage comp-stage">
+            <div class="halo-top-bar">
+              <span class="halo-pill lag">
+                <span class="pulse-dot lag"></span>
+                <span id="haloCompName">palette_generator</span>
+              </span>
+              <span class="halo-lag warn" id="haloLagRight">Waiting…</span>
+            </div>
+            <div class="halo-video-wrap">
+              <div class="halo-glow" id="haloGlowRight"></div>
+              <div class="halo-frame" id="haloFrameRight">
+                <canvas id="videoCanvasRight" width="512" height="288"></canvas>
+                <div class="halo-stale-ring" id="haloStaleBar"></div>
+              </div>
+            </div>
+            <div class="halo-bottom">
+              <div class="live-swatches" id="motionSwatchesRight"></div>
+              <canvas class="fps-spark" id="fpsSparkRight" width="220" height="18"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="halo-chapters" id="haloChapters" aria-label="Color scenes"></div>
+      </div>
+    </section>
+
+    <!-- ==================== CHAPTER 5.5: EXPERIMENTAL L1-OKLAB-PCA ==================== -->
+    <section class="section exp-section" id="experimental">
+      <div class="section-head">
+        <div class="exp-eyebrow">
+          <span class="pulse-dot live"></span>
+          <span>Experimental Mode · L1-Oklab-PCA</span>
+        </div>
+        <h2>Beyond Wu. 149 µs.</h2>
+        <div class="controls-bar">
+          <div class="seg-group" id="expDeviceGroup">
+            <button class="seg active" data-device="macos">macOS M3</button>
+            <button class="seg" data-device="ios">iOS</button>
+            <button class="seg" data-device="android">Android AOT</button>
+          </div>
+          <button class="install-chip" id="expCopy" title="Copy experimental mode option">
+            <span>PaletteMode.experimentalOklabPca</span>
+            <em id="expCopyState">Copy</em>
+          </button>
+        </div>
+      </div>
+
+      <div class="exp-canvas-card">
+        <canvas id="expCanvas"></canvas>
+      </div>
+
+      <div class="exp-metrics">
+        <div class="exp-card">
+          <div class="exp-card-label">256×256 · K = 16</div>
+          <div class="exp-bars">
+            <div class="exp-bar-row win">
+              <span>L1-Oklab-PCA</span>
+              <div class="exp-track"><div class="exp-fill" id="expBarPca" style="width:8%"></div></div>
+              <strong id="expValPca">0.15 ms</strong>
+            </div>
+            <div class="exp-bar-row">
+              <span>Standard Wu</span>
+              <div class="exp-track"><div class="exp-fill muted" id="expBarStd" style="width:28%"></div></div>
+              <strong id="expValStd">0.52 ms</strong>
+            </div>
+            <div class="exp-bar-row">
+              <span>QuantizerCelebi</span>
+              <div class="exp-track"><div class="exp-fill slow" style="width:100%"></div></div>
+              <strong id="expValCel">69.5 ms</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="exp-card center">
+          <div class="exp-card-label">Working Footprint</div>
+          <div class="exp-ram-visual">
+            <div class="ram-block l1">
+              <strong>64 KB</strong>
+              <span>L1 Cache</span>
+            </div>
+            <span class="ram-vs">vs</span>
+            <div class="ram-block l2">
+              <strong>842 KB</strong>
+              <span>L2 Wu Cube</span>
+            </div>
+          </div>
+          <div class="exp-sub">13× smaller · 1 NEON add / px</div>
+        </div>
+
+        <div class="exp-card center">
+          <div class="exp-card-label">Verified Everywhere</div>
+          <div class="exp-targets">
+            <span>macOS ✓</span>
+            <span>iOS ✓</span>
+            <span>Android AOT ✓</span>
+            <span>Web ✓</span>
+          </div>
+          <div class="exp-sub">Lower Oklab RMSE than Celebi</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== CHAPTER 6: SYMMETRIC UPSIDES & TRADE-OFFS ==================== -->
+    <section class="section tradeoffs-section" id="tradeoffs">
+      <div class="section-head">
+        <h2>The whole picture.</h2>
+      </div>
+
+      <div class="bento-split">
+        <!-- UPSIDES (2x2 symmetric) -->
+        <div class="bento-col">
+          <div class="col-pill good">Upsides</div>
+          <div class="bento-grid">
+            <div class="bento-tile">
+              <div class="tile-visual gauge-bars">
+                <span class="bar fast" style="width: 10%"></span>
+                <span class="bar slow" style="width: 100%"></span>
+              </div>
+              <div class="tile-title">4K JPEG in 3.9 ms</div>
+            </div>
+
+            <div class="bento-tile">
+              <div class="tile-visual">
+                <svg class="wave-svg" viewBox="0 0 140 36" fill="none">
+                  <path d="M4 18 Q 16 4, 28 18 T 52 18 T 76 18 T 100 18 T 124 18 T 136 18" stroke="#34d399" stroke-width="2.5" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <div class="tile-title">Zero UI-Thread Jank</div>
+            </div>
+
+            <div class="bento-tile">
+              <div class="tile-visual chip-visual">
+                <span class="chip-box">84 KB</span>
+                <span class="chip-sub">C99 SIMD</span>
+              </div>
+              <div class="tile-title">Zero Rust · Zero Deps</div>
+            </div>
+
+            <div class="bento-tile">
+              <div class="tile-visual prism-strip">
+                <span style="background:#f3be8a"></span>
+                <span style="background:#e3768c"></span>
+                <span style="background:#b267a8"></span>
+                <span style="background:#557799"></span>
+                <span style="background:#63a190"></span>
+                <span style="background:#a8dab3"></span>
+              </div>
+              <div class="tile-title">Oklab Perceptual Fidelity</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TRADE-OFFS (2x2 symmetric) -->
+        <div class="bento-col">
+          <div class="col-pill warn">Trade-offs</div>
+          <div class="bento-grid">
+            <div class="bento-tile warn-tile">
+              <div class="tile-visual gauge-bars">
+                <span class="bar warn-bar" style="width: 85%"></span>
+                <span class="bar slow" style="width: 100%"></span>
+              </div>
+              <div class="tile-title">4K PNG ≈ 1.1× <span class="tile-note">64 KB RAM</span></div>
+            </div>
+
+            <div class="bento-tile warn-tile">
+              <div class="tile-visual fallback-flow">
+                <span>WebP · HEIC</span>
+                <span class="arrow">→</span>
+                <span>Codec</span>
+              </div>
+              <div class="tile-title">Auto-Fallback Formats</div>
+            </div>
+
+            <div class="bento-tile warn-tile">
+              <div class="tile-visual fallback-flow">
+                <span>Web</span>
+                <span class="arrow">→</span>
+                <span>WasmGC</span>
+              </div>
+              <div class="tile-title">Pure-Dart Web Engine</div>
+            </div>
+
+            <div class="bento-tile warn-tile">
+              <div class="tile-visual sdk-pill">
+                <span>Dart 3.10+</span>
+                <span>Flutter 3.38+</span>
+              </div>
+              <div class="tile-title">Build Hooks Required</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span class="footer-brand">fast_palette</span>
+      <button class="install-chip large" id="footerCopy">
+        <span>flutter pub add fast_palette</span>
+        <em id="footerCopyState">Copy</em>
+      </button>
+      <span class="footer-note">
+        <a href="https://github.com/Rahiche/fast_palette" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;">GitHub</a>
+        &nbsp;·&nbsp;
+        <a href="https://github.com/Rahiche/fast_palette/blob/main/PAPER.md" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;">Paper</a>
+      </span>
+    </div>
+  </footer>
+
+  <script src="palette_data.js"></script>
+  <script src="quantizer.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

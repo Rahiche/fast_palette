@@ -1,0 +1,22 @@
+name: fast_palette_benchmark
+description: Local head-to-head benchmark harness comparing fast_palette against existing Flutter/Dart palette packages.
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+  flutter: '>=3.38.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  fast_palette:
+    path: ../
+  material_color_utilities: any
+  palette_generator: any
+  palette_generator_plus: any
+  palette_generator_master: any
+  image: any
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
