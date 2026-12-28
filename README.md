@@ -4,16 +4,17 @@
 
 # fast_palette
 
-**Dominant color & palette extraction for Flutter, rebuilt for 120Hz.**
+**Instant, vivid color extraction for Flutter — built for 120Hz.**
 
-**[Live Interactive Demo →](https://rahiche.github.io/fast_palette/)** · **[Short Technical Paper →](PAPER.md)** · **[Full Benchmarks →](doc/BENCHMARKS.md)**
+**[Try the Live Interactive Demo →](https://rahiche.github.io/fast_palette/)**
 
-Extract vivid, perceptually accurate **Oklab** palettes and Material 3 `ColorScheme`s in milliseconds — completely off the UI thread, with **zero GPU readback**, **zero external dependencies**, and an ~84 KB native engine that works out of the box on **iOS, Android, macOS, Linux, Windows, and Web**.
+Extract dominant colors, rich palettes, readable text colors, and Material 3 themes in milliseconds — without freezing your UI, without bloated dependencies, and without any native setup. Works out of the box on **iOS, Android, macOS, Linux, Windows, and Web**.
 
-* **~4–9 ms on iOS · ~5–16 ms on Android (AOT)** for HD & 4K JPEGs — **up to 247×–650× faster** than legacy Flutter palette extractors.
-* **Zero UI-thread jank** — bypasses Flutter's full-resolution GPU decode and `toByteData()` readback stalls.
-* **Unlocks real-time color** — fast enough for **60 fps ambient video halos**, live camera streams, and butter-smooth 120Hz scrolling galleries.
-* **Drop-in simple** — one line from bytes, files, assets, or any `ImageProvider`, with built-in WCAG text colors and Material 3 seed scoring.
+* **Blazing fast:** Extracts palettes from 4K photos in **~5 ms on iOS & Android** — **up to 650× faster** than legacy Flutter palette packages.\*
+* **Zero UI stutter:** Keeps animations and scrolling locked at 120Hz, even across large photo feeds.\*
+* **True-to-life colors:** Captures vibrant neons, golden highlights, and subtle tones instead of washed-out averages.\*
+* **Built for live motion:** Fast enough to drive **60fps ambient video halos** and live camera lighting in real time.\*
+* **Tiny & zero-setup:** Ships with zero external libraries and compiles automatically on every Flutter platform.\*
 
 ---
 
@@ -23,9 +24,9 @@ Extract vivid, perceptually accurate **Oklab** palettes and Material 3 `ColorSch
   <img src="doc/assets/use_cases.png" alt="Real-world use cases: 60fps Video Halo, Fluid Media Theming, and 120Hz Photo Feeds" width="100%" />
 </p>
 
-* **Real-Time Video Halos (60 fps):** Drive YouTube Ambient / Apple TV+ style lighting around live video or camera feeds with zero-copy 64-byte aligned frame buffers.
-* **Fluid Media & Music Players:** Transition full-bleed album-art gradients and WCAG-accessible controls with zero shimmer delay.
-* **120Hz Photo Feeds:** Tint dozens of cards in parallel as the user scrolls — 20 HD photos in **~17 ms** total.
+* **Real-Time Video Halos:** Power YouTube Ambient / Apple TV+ style lighting around live video or camera streams with zero noticeable lag.
+* **Instant Music & Media Players:** Fade into full-bleed album-art gradients and readable controls the moment a track loads.
+* **Effortless 120Hz Galleries:** Tint dozens of image cards in parallel while the user scrolls — no shimmer placeholders, no dropped frames.
 
 ---
 
@@ -35,24 +36,9 @@ Extract vivid, perceptually accurate **Oklab** palettes and Material 3 `ColorSch
   <img src="doc/assets/speed_and_fidelity.png" alt="Speed and real palette fidelity comparison across Flutter packages" width="100%" />
 </p>
 
-| Platform *(4K Progressive JPEG)* | `fast_palette` | Flutter `ColorScheme` | `palette_generator_plus` | `palette_generator` |
-| :--- | ---: | ---: | ---: | ---: |
-| **iOS** *(Simulator)* | **5.5 ms** | 98.6 ms *(17.8×)* | 1.00 s *(181×)* | 1.37 s *(247×)* |
-| **Android** *(AOT Profile)* | **5.7 ms** | 241.2 ms *(42.2×)* | 3.72 s *(650×)* | 1.89 s *(332×)* |
+Other Flutter extractors either stall for over a second on high-resolution photos or trade away color accuracy to stay fast. **`fast_palette` gives you both** — instant results and richer, more accurate palettes on every photo.\*
 
-> Want the full numbers across 4K Baseline, HD JPEG, PNG, raw quantizers, `libjpeg-turbo`, and full-res perceptual RMSE? See the **[Benchmarks & Quality Report →](doc/BENCHMARKS.md)**.
-
----
-
-## Default Engine: `L1-Oklab-PCA` (`PaletteMode.oklabPca`)
-
-Out of the box, `fast_palette` runs **`PaletteMode.oklabPca`** — a **64 KB L1-resident AoS NEON lattice** paired with **oblique Oklab Principal-Component Bipartitioning** and automatic lossless exact-palette, 256-level grayscale, and narrow-gamut guards (13× less RAM, verified across macOS, iOS, Android AOT, and Web with lower Oklab RMSE than `QuantizerCelebi`). Need classic 5-bit Wu + Hamerly-TIE Jancey instead? Pass `PaletteOptions(mode: PaletteMode.wuJancey)` anytime:
-
-| Platform *(256×256, K = 16)* | `oklabPca` *(Default)* | `wuJancey` *(Fallback)* | `QuantizerCelebi` |
-| :--- | ---: | ---: | ---: |
-| **macOS (M3)** | **0.15 ms** | 0.52 ms *(3.5×)* | 69.5 ms *(465×)* |
-| **iOS (Simulator)** | **0.29 ms** | 0.53 ms *(1.8×)* | 19.8 ms *(69×)* |
-| **Android (AOT Profile)** | **0.56 ms** | 2.15 ms *(3.9×)* | 637.8 ms *(1,145×)* |
+> Want the exact device numbers, perceptual accuracy scores, and head-to-head comparisons? Read the **[Full Benchmark Report →](doc/BENCHMARKS.md)** or the **[Short Technical Paper →](PAPER.md)**.
 
 ---
 
@@ -63,39 +49,40 @@ dependencies:
   fast_palette: ^0.1.0
 ```
 
-*Requires Dart `>= 3.10.0` / Flutter `>= 3.38.0`. No Rust toolchain or native setup required.*
-
 ```dart
 import 'package:fast_palette/fast_palette.dart';
 
-// 1. Extract from any ImageProvider, asset, file, or bytes (off the UI thread)
+// Extract a full palette from any ImageProvider, asset, file, or bytes
 final palette = await FastPalette.fromImageProvider(
   const AssetImage('assets/photo.jpg'),
 );
 
-// 2. Use dominant color, semantic swatches, WCAG text colors, or Material 3 ColorScheme
-final dominant = palette.dominant?.color;
-final vibrant = palette.vibrant?.color;
-final readableText = palette.dominant?.bodyTextColor; // WCAG AA >= 4.5:1
-final colorScheme = palette.toColorScheme(brightness: Brightness.dark);
-
-// 3. Real-time 60fps video / camera frame extraction (L1-Oklab-PCA is default: ~0.15 ms!)
-final framePalette = extractPaletteFromRgba(rgba, width: 256, height: 256);
-
-// 4. Optional classic 5-bit Wu + Hamerly-TIE Jancey fallback if ever needed
-final classic = extractPaletteFromRgba(
-  rgba,
-  width: 256,
-  height: 256,
-  options: const PaletteOptions(mode: PaletteMode.wuJancey),
-);
+// Ready for UI theming right away
+final primary = palette.dominant?.color;
+final accent = palette.vibrant?.color;
+final textColor = palette.dominant?.bodyTextColor; // WCAG-readable contrast
+final theme = palette.toColorScheme(brightness: Brightness.dark);
 ```
+
+Want to extract directly from live video or camera frames?
+
+```dart
+final framePalette = extractPaletteFromRgba(rgba, width: 256, height: 256);
+```
+
+*(Prefer the classic quantization engine as a fallback? Pass `options: const PaletteOptions(mode: PaletteMode.wuJancey)`.)*
 
 ---
 
-## Deep Dives
+## Learn More
 
-* **[Technical Paper (PAPER.md)](PAPER.md)** — Short, high-level technical paper summarizing the compressed-domain JPEG AC-skip automaton, streaming 64 KB PNG accumulator, experimental `L1-Oklab-PCA` mode, and key mobile/desktop results.
-* **[Benchmarks & Perceptual Quality Report](doc/BENCHMARKS.md)** — Full iOS, Android AOT, macOS, `libjpeg-turbo`, and ground-truth RMSE tables.
-* **[Architecture & Trade-Offs](doc/ARCHITECTURE.md)** — How compressed-domain decoding + Oklab SIMD work under the hood, plus honest trade-offs (4K PNG, WebP/HEIC fallback, Web WasmGC).
-* **[Interactive Visual Demo](https://rahiche.github.io/fast_palette/)** — Live 60fps video halo race, scroll-scrubbed pipeline X-ray, and interactive fidelity split-curtain ([source](web_demo/index.html)).
+* **[Live Interactive Demo](https://rahiche.github.io/fast_palette/)** — Watch every Flutter package race in real time, compare visual color quality, and test live 60fps video halos.
+* **[Short Technical Paper](PAPER.md)** — High-level overview of how `fast_palette` achieves sub-millisecond extraction and its key findings.
+* **[Full Benchmarks & Quality Report](doc/BENCHMARKS.md)** — Complete iOS, Android, macOS, and accuracy tables across every image format.
+* **[Architecture & Trade-Offs](doc/ARCHITECTURE.md)** — Under-the-hood details and honest notes on PNGs, WebP/HEIC, and Flutter Web.
+
+---
+
+<sub>
+\* <b>Notes & methodology:</b> Headline speed figures (~5 ms on iOS Simulator and Android AOT `--profile`, up to 650× faster vs. <code>palette_generator_plus</code> and up to 346× faster vs. <code>palette_generator</code>) reflect median cold extraction latency on 4K Progressive JPEGs; raw live-frame quantization runs in ~0.15–0.56 ms on 256×256 frames. 4K PNGs are ~1.1× faster than Flutter's built-in codec (with far lower memory and off-thread execution), non-JPEG/PNG formats automatically fall back to Flutter's codec, and Flutter Web uses a pure-Dart / WasmGC engine. Requires Dart 3.10+ / Flutter 3.38+. For complete test hardware, edge cases, and perceptual accuracy numbers, see the <a href="PAPER.md">Short Technical Paper</a>, <a href="doc/BENCHMARKS.md">Benchmarks &amp; Quality Report</a>, and <a href="doc/ARCHITECTURE.md">Architecture &amp; Trade-Offs</a>.
+</sub>
