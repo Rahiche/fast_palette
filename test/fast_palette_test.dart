@@ -232,77 +232,98 @@ void main() {
       expect(jancey.colors.first.population, greaterThan(0));
     });
 
-    test('experimentalOklabPca mode matches standard accuracy & handles all edge cases safely', () {
+    test('oklabPca is default, wuJancey fallback works, and grayscale/narrow-gamut guards hold', () {
+      expect(const PaletteOptions().mode, PaletteMode.oklabPca);
+      expect(PaletteMode.values.first, PaletteMode.oklabPca);
+      expect(PaletteMode.experimentalOklabPca, PaletteMode.oklabPca);
+      expect(PaletteMode.standard, PaletteMode.wuJancey);
+
       const w = 256, h = 256;
       final rgba = _makeSyntheticRgba(w, h);
-      final std = extractPaletteFromRgba(
+      final wu = extractPaletteFromRgba(
         rgba,
         width: w,
         height: h,
-        options: const PaletteOptions(maxColors: 16, mode: PaletteMode.standard),
+        options: const PaletteOptions(maxColors: 16, mode: PaletteMode.wuJancey),
       );
       final pca = extractPaletteFromRgba(
         rgba,
         width: w,
         height: h,
-        options: const PaletteOptions(maxColors: 16, mode: PaletteMode.experimentalOklabPca),
+        options: const PaletteOptions(maxColors: 16), // default: PaletteMode.oklabPca
       );
       final pcaPure = pure.quantizeRgbaBackend(
         rgba,
         w,
         h,
-        const PaletteOptions(maxColors: 16, mode: PaletteMode.experimentalOklabPca),
+        const PaletteOptions(maxColors: 16, mode: PaletteMode.oklabPca),
       );
       expect(pca.colors.length, greaterThanOrEqualTo(8));
-      expect(_paletteDistance(std, pca), lessThan(8.0));
+      expect(_paletteDistance(wu, pca), lessThan(8.0));
       expect(_paletteDistance(pca, pcaPure), lessThan(3.0));
 
-      // Edge cases: 1x1, all-transparent, maxColors=1, maxColors=256, grayscale
+      // Edge cases: 1x1, all-transparent, maxColors=1, maxColors=256, high-K grayscale, narrow-gamut
       final onePx = Uint8List.fromList([255, 64, 128, 255]);
-      final rOne = extractPaletteFromRgba(
-        onePx, width: 1, height: 1,
-        options: const PaletteOptions(mode: PaletteMode.experimentalOklabPca),
-      );
+      final rOne = extractPaletteFromRgba(onePx, width: 1, height: 1);
       expect(rOne.colors.length, 1);
       expect(rOne.dominant!.argb, 0xFFFF4080);
 
       final transparent = Uint8List(32 * 32 * 4);
-      final rTrans = extractPaletteFromRgba(
-        transparent, width: 32, height: 32,
-        options: const PaletteOptions(mode: PaletteMode.experimentalOklabPca),
-      );
+      final rTrans = extractPaletteFromRgba(transparent, width: 32, height: 32);
       expect(rTrans.colors, isEmpty);
 
       final rOneColor = extractPaletteFromRgba(
         rgba, width: w, height: h,
-        options: const PaletteOptions(maxColors: 1, mode: PaletteMode.experimentalOklabPca),
+        options: const PaletteOptions(maxColors: 1),
       );
       expect(rOneColor.colors.length, 1);
 
       final r256 = extractPaletteFromRgba(
         rgba, width: w, height: h,
-        options: const PaletteOptions(maxColors: 256, mode: PaletteMode.experimentalOklabPca),
+        options: const PaletteOptions(maxColors: 256),
       );
       expect(r256.colors.length, greaterThanOrEqualTo(16));
 
+      // Guard 1: 256-level grayscale ramp at K=64 gets full 64 shades (better than 5-bit Wu's 32!)
       final gray = Uint8List(64 * 64 * 4);
       for (var i = 0; i < 64 * 64; i++) {
         final v = i & 0xFF;
         gray[i * 4] = v; gray[i * 4 + 1] = v; gray[i * 4 + 2] = v; gray[i * 4 + 3] = 255;
       }
-      final rGray = extractPaletteFromRgba(
+      final rGray8 = extractPaletteFromRgba(
         gray, width: 64, height: 64,
-        options: const PaletteOptions(maxColors: 8, mode: PaletteMode.experimentalOklabPca),
+        options: const PaletteOptions(maxColors: 8),
       );
-      expect(rGray.info.isGrayscale, isTrue);
-      expect(rGray.colors.length, 8);
+      expect(rGray8.info.isGrayscale, isTrue);
+      expect(rGray8.colors.length, 8);
 
-      // Exact-palette fast path must also work in experimentalOklabPca mode
-      final argb = Uint32List.fromList(List.generate(4096, (i) => i.isEven ? 0xFFE63946 : 0xFF1D3557));
-      final exact = extractPaletteFromArgb(
-        argb,
-        options: const PaletteOptions(maxColors: 8, mode: PaletteMode.experimentalOklabPca),
+      final rGray64 = extractPaletteFromRgba(
+        gray, width: 64, height: 64,
+        options: const PaletteOptions(maxColors: 64),
       );
+      expect(rGray64.info.isGrayscale, isTrue);
+      expect(rGray64.colors.length, greaterThanOrEqualTo(60));
+
+      // Guard 2: Ultra-narrow dark gradient never under-populates colors
+      final dark = Uint8List(128 * 128 * 4);
+      for (var y = 0; y < 128; y++) {
+        for (var x = 0; x < 128; x++) {
+          final i = (y * 128 + x) * 4;
+          dark[i] = 10 + (x >> 2);
+          dark[i + 1] = 10 + (y >> 2);
+          dark[i + 2] = 14 + ((x + y) >> 3);
+          dark[i + 3] = 255;
+        }
+      }
+      final rDark = extractPaletteFromRgba(
+        dark, width: 128, height: 128,
+        options: const PaletteOptions(maxColors: 64),
+      );
+      expect(rDark.colors.length, greaterThan(24));
+
+      // Exact-palette fast path must also work in default oklabPca mode
+      final argb = Uint32List.fromList(List.generate(4096, (i) => i.isEven ? 0xFFE63946 : 0xFF1D3557));
+      final exact = extractPaletteFromArgb(argb, options: const PaletteOptions(maxColors: 8));
       expect(exact.info.isExact, isTrue);
       expect(exact.colors.map((c) => c.argb).toSet(), {0xFFE63946, 0xFF1D3557});
     });

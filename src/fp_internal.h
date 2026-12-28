@@ -134,7 +134,7 @@ int32_t fp_decode_png_to_hist(
 void fp_srgb_f32_to_oklab(float r, float g, float b, float* out_L, float* out_a, float* out_b);
 uint32_t fp_oklab_to_argb(float L, float a, float b);
 
-/* Experimental L1-Resident 64KB AoS Exact-Moment Lattice + Oblique Oklab-PCA Split */
+/* L1-Resident 64KB AoS Exact-Moment Lattice + Oblique Oklab-PCA Split (default mode) */
 int32_t fp_quantize_oklab_pca_raw(
     const uint8_t* pixels,
     size_t len,
@@ -148,8 +148,9 @@ int32_t fp_quantize_oklab_pca_raw(
     FpImageInfo* out_info);
 
 int32_t fp_quantize_oklab_pca_hist(
-    const FpHist* h,
+    FpHist* h,
     uint32_t max_colors,
+    uint32_t flags,
     FpColor* out_colors,
     uint32_t* out_count,
     FpImageInfo* out_info);

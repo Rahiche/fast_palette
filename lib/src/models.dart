@@ -11,18 +11,24 @@ enum PaletteDecodeFormat {
 
 /// Quantization engine mode.
 enum PaletteMode {
-  /// Default high-precision mode: 5-bit Wu 3D moment initialization +
+  /// Default L1-Oklab-PCA mode: 64 KB L1-resident AoS 4-bit exact-moment SIMD
+  /// lattice + oblique Oklab Principal-Component Bipartitioning + 3-step SIMD
+  /// Jancey polish (with lossless exact-palette, 256-level grayscale, and
+  /// narrow-gamut automatic guards). Up to 3.5x-14x faster and 13x less RAM.
+  oklabPca,
+
+  /// Classic fallback mode: 5-bit Wu 3D moment initialization (842 KB L2) +
   /// Hamerly-TIE Accelerated Jancey K-Means in Oklab.
-  standard,
+  wuJancey,
 
   /// Ultra-fast 5-bit Wu 3D moment quantization without k-means refinement.
-  wuOnly,
+  wuOnly;
 
-  /// Experimental L1-Oklab-PCA mode: 64 KB L1-resident AoS 4-bit exact-moment
-  /// SIMD lattice + oblique Oklab Principal-Component Bipartitioning + 3-step
-  /// SIMD Jancey polish. Up to 3x-8x faster and 13x less RAM with matched or
-  /// lower Oklab RMSE at K <= 32 — ideal for 60-120fps live video & camera streams.
-  experimentalOklabPca,
+  /// Alias for [oklabPca] (promoted to default).
+  static const PaletteMode experimentalOklabPca = oklabPca;
+
+  /// Alias for [wuJancey] (classic 5-bit Wu + Hamerly-TIE Jancey fallback).
+  static const PaletteMode standard = wuJancey;
 }
 
 /// Configuration options for palette extraction.
@@ -30,7 +36,8 @@ class PaletteOptions {
   /// Maximum number of palette colors to extract (`1..256`).
   final int maxColors;
 
-  /// Quantizer algorithm mode ([PaletteMode.standard] by default).
+  /// Quantizer algorithm mode ([PaletteMode.oklabPca] by default; switch to
+  /// [PaletteMode.wuJancey] to fall back to classic 5-bit Wu + TIE-Jancey).
   final PaletteMode mode;
 
   /// Whether to skip pixels with alpha < 128 (recommended for icons/PNGs).
@@ -43,10 +50,11 @@ class PaletteOptions {
   /// JPEGs automatically decode full IDCT.
   final bool forceFullJpegDecode;
 
-  /// Skip Oklab k-means refinement and return Wu 5-bit centroids directly.
+  /// Skip Oklab k-means refinement and return initial centroids directly.
   final bool wuOnly;
 
-  /// Disable Jancey over-relaxation and use pure TIE-Lloyd k-means.
+  /// Disable Jancey over-relaxation and use pure TIE-Lloyd k-means (applies to
+  /// [PaletteMode.wuJancey]).
   final bool usePureLloyd;
 
   /// Target resize dimension when falling back to Flutter's image codec
@@ -55,7 +63,7 @@ class PaletteOptions {
 
   const PaletteOptions({
     this.maxColors = 16,
-    this.mode = PaletteMode.standard,
+    this.mode = PaletteMode.oklabPca,
     this.ignoreTransparent = true,
     this.forceFullJpegDecode = false,
     this.wuOnly = false,
@@ -69,7 +77,7 @@ class PaletteOptions {
     if (forceFullJpegDecode) flags |= 1 << 1;
     if (wuOnly || mode == PaletteMode.wuOnly) flags |= 1 << 2;
     if (usePureLloyd) flags |= 1 << 3;
-    if (mode == PaletteMode.experimentalOklabPca) flags |= 1 << 4;
+    if (mode == PaletteMode.oklabPca && !wuOnly) flags |= 1 << 4;
     return flags;
   }
 }

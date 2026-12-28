@@ -1377,7 +1377,7 @@
   if (expCopyBtn) {
     expCopyBtn.addEventListener('click', async () => {
       try {
-        await navigator.clipboard.writeText('const PaletteOptions(mode: PaletteMode.experimentalOklabPca)');
+        await navigator.clipboard.writeText('const PaletteOptions(mode: PaletteMode.oklabPca)');
       } catch (_) {}
       const st = document.getElementById('expCopyState');
       if (st) {

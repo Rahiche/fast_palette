@@ -247,9 +247,10 @@ PaletteResult _quantizeHistPure(
     );
   }
 
-  // Compact non-empty bins (5-bit for standard, or 4-bit L1-Oklab-PCA for experimental mode)
-  if (options.mode == PaletteMode.experimentalOklabPca) {
-    return _quantizeOklabPcaPure(h, width, height, maxColors, options.wuOnly);
+  // Default L1-Oklab-PCA mode (with automatic high-K grayscale & narrow-gamut fallback to 5-bit Wu)
+  if (options.mode == PaletteMode.oklabPca && !options.wuOnly && !(h.chromaDiff == 0 && maxColors > 16)) {
+    final pcaRes = _quantizeOklabPcaPure(h, width, height, maxColors, options.wuOnly);
+    if (pcaRes != null) return pcaRes;
   }
 
   var m = 0;
@@ -610,7 +611,7 @@ PaletteResult _quantizeHistPure(
   );
 }
 
-PaletteResult _quantizeOklabPcaPure(
+PaletteResult? _quantizeOklabPcaPure(
   _PureHist h,
   int width,
   int height,
@@ -642,6 +643,10 @@ PaletteResult _quantizeOklabPcaPure(
   var m = 0;
   for (var i = 0; i < 4096; i++) {
     if (w4[i] != 0) m++;
+  }
+  // Narrow-gamut guard: fall back to 5-bit Wu when > maxColors distinct colors collapse into < maxColors 4-bit bins
+  if (h.exactOverflow && m < maxColors) {
+    return null;
   }
   final pL = Float32List(m);
   final pa = Float32List(m);

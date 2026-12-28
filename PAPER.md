@@ -7,7 +7,7 @@
 
 ## Abstract
 
-Extracting dominant color palettes in mobile UI frameworks such as Flutter routinely takes **65–1,900 ms** on 4K photographs and stalls the UI thread, preventing real-time 60–120 Hz visual effects such as ambient video halos and fluid scrolling feeds. Profiling reveals that the dominant cost is not clustering alone, but an architectural pipeline that performs full-resolution decoding, GPU texture upload, synchronous GPU-to-CPU readback (`Image.toByteData()`), and scalar clustering on the main thread. We present **`fast_palette`**, an ~84 KB zero-dependency C99 SIMD engine bridged via Dart Build Hooks that bypasses full decoding and GPU readback altogether. By combining (1) a compressed-domain JPEG DC-only decoder accelerated with a **provably bit-exact 12-bit dual-symbol AC-skip automaton**, (2) a ~64 KB **zero-framebuffer streaming PNG accumulator**, and (3) cache-resident Oklab quantization—including an experimental **64 KB L1-resident AoS 4-bit lattice with oblique Oklab Principal-Component Bipartitioning (`L1-Oklab-PCA`)**—`fast_palette` extracts 4K Progressive JPEG palettes in **5.5 ms on iOS**, **5.7 ms on Android (AOT)**, and **3.9 ms on Apple M3** (**18×–650× faster** than existing Flutter packages) and quantizes `256×256` live frames in **0.15 ms (macOS)** to **0.56 ms (Android AOT)** while achieving **lower Oklab RMSE** than Material's `QuantizerCelebi`.
+Extracting dominant color palettes in mobile UI frameworks such as Flutter routinely takes **65–1,900 ms** on 4K photographs and stalls the UI thread, preventing real-time 60–120 Hz visual effects such as ambient video halos and fluid scrolling feeds. Profiling reveals that the dominant cost is not clustering alone, but an architectural pipeline that performs full-resolution decoding, GPU texture upload, synchronous GPU-to-CPU readback (`Image.toByteData()`), and scalar clustering on the main thread. We present **`fast_palette`**, an ~84 KB zero-dependency C99 SIMD engine bridged via Dart Build Hooks that bypasses full decoding and GPU readback altogether. By combining (1) a compressed-domain JPEG DC-only decoder accelerated with a **provably bit-exact 12-bit dual-symbol AC-skip automaton**, (2) a ~64 KB **zero-framebuffer streaming PNG accumulator**, and (3) a default **64 KB L1-resident AoS 4-bit exact-moment lattice with oblique Oklab Principal-Component Bipartitioning (`L1-Oklab-PCA`)** backed by automatic 256-level grayscale and narrow-gamut guards (plus a classic 5-bit Wu + Hamerly-TIE Jancey fallback), `fast_palette` extracts 4K Progressive JPEG palettes in **5.5 ms on iOS**, **5.7 ms on Android (AOT)**, and **3.7–3.9 ms on Apple M3** (**18×–650× faster** than existing Flutter packages) and quantizes `256×256` live frames in **0.15 ms (macOS)** to **0.56 ms (Android AOT)** while achieving **lower Oklab RMSE** than Material's `QuantizerCelebi`.
 
 ---
 
@@ -40,9 +40,9 @@ By definition of the 2D Discrete Cosine Transform, the single DC coefficient of 
 ### 2.2 Zero-Framebuffer Streaming PNG Accumulation (`src/fp_png.c`)
 A self-contained RFC 1951 bulk-buffered inflate decoder paired with ARM64 NEON / x86-64 SSE2 scanline unfiltering feeds pixels directly into the quantizer histogram row-by-row using **~64 KB working memory**—eliminating 33 MB RGBA framebuffers on 4K PNGs—with an index-counting fast path for `PLTE` palettes.
 
-### 2.3 Cache-Resident Oklab Quantization & Experimental `L1-Oklab-PCA` (`src/fp_quantize.c`, `src/fp_oklab_pca.c`)
-* **Default Engine (`standard`):** Exact-palette early exit ($\le K$ unique colors), 1D grayscale fast path, L2-resident 5-bit Wu moment cube (`33³`, ~842 KB), and 4-wide NEON/SSE2 Oklab clustering with **Hamerly's $O(K^2)$ triangle-inequality pruning** and safeguarded **Jancey successive over-relaxation** (Bounds, Celebi, & Maxwell, 2024).
-* **Experimental `L1-Oklab-PCA` (`PaletteMode.experimentalOklabPca`):** Replaces the 842 KB SoA Wu cube and 3D prefix sum with a **64 KB L1-resident AoS 4-bit exact-moment lattice** (`4,096 × 16 B`). Every pixel updates `{w, sum_r, sum_g, sum_b}` in **one cache-line touch / one 128-bit NEON `vaddq_u32`**. Non-empty exact-mean bins (~200–500 per frame) are projected into Oklab and recursively split along each cluster's **oblique principal eigenvector** (weighted $3 \times 3$ covariance power iteration + in-place hyperplane partition), followed by a 3-iteration SIMD Jancey polish. This cuts working memory by **13×** and eliminates axis-aligned RGB splitting artifacts.
+### 2.3 Default `L1-Oklab-PCA` & Classic 5-Bit Wu Fallback (`src/fp_oklab_pca.c`, `src/fp_quantize.c`)
+* **Default Engine (`PaletteMode.oklabPca`):** Replaces the 842 KB SoA Wu cube and 3D prefix sum with a **64 KB L1-resident AoS 4-bit exact-moment lattice** (`4,096 × 16 B`). Every pixel updates `{w, sum_r, sum_g, sum_b}` in **one cache-line touch / one 128-bit NEON `vaddq_u32`**. Non-empty exact-mean bins (~200–500 per frame) are projected into Oklab and recursively split along each cluster's **oblique principal eigenvector** (weighted $3 \times 3$ covariance power iteration + in-place hyperplane partition), followed by a 3-iteration SIMD Jancey polish. Three zero-overhead guards eliminate edge-case drawbacks: (a) lossless exact-palette early exit ($\le K$ unique colors), (b) exact 256-level 1D grayscale quantization when $K > 16$ (achieving 5.6× lower RMSE than 5-bit Wu on monochrome ramps), and (c) automatic 5-bit fallback if $> K$ distinct colors collapse into $< K$ 4-bit bins on ultra-narrow low-contrast gamuts.
+* **Classic Fallback (`PaletteMode.wuJancey`):** Callers can opt into the L2-resident 5-bit Wu moment cube (`33³`, ~842 KB) + 4-wide NEON/SSE2 Oklab clustering with **Hamerly's $O(K^2)$ triangle-inequality pruning** and safeguarded **Jancey successive over-relaxation** (Bounds, Celebi, & Maxwell, 2024) at any time.
 
 ---
 
@@ -66,9 +66,9 @@ All measurements were collected locally with cold `imageCache` via reproducible 
 | **4K Progressive JPEG** | **3.91 ms** | 32.18 ms *(8.2×)* | 60.70 ms *(15.5×)* |
 | **HD Baseline JPEG** | **2.68 ms** | 3.72 ms *(1.39×)* | 7.31 ms *(2.7×)* |
 
-### 3.3 Experimental `L1-Oklab-PCA` & Perceptual Quality Audit (`256×256` & 8 Full-Res Photos)
+### 3.3 Default `L1-Oklab-PCA` & Perceptual Quality Audit (`256×256` & 8 Full-Res Photos)
 
-| Platform *(256×256, K = 16)* | `experimentalOklabPca` *(64 KB L1)* | `standard` *(842 KB L2)* | `QuantizerCelebi` |
+| Platform *(256×256, K = 16)* | `oklabPca` *(Default · 64 KB L1)* | `wuJancey` *(Fallback · 842 KB L2)* | `QuantizerCelebi` |
 | :--- | ---: | ---: | ---: |
 | **macOS (M3)** | **0.149 ms** | 0.516 ms *(3.5×)* | 69.53 ms *(465×)* |
 | **iOS 18.5 (Simulator)** | **0.288 ms** | 0.528 ms *(1.8×)* | 19.80 ms *(69×)* |
@@ -76,7 +76,7 @@ All measurements were collected locally with cold `imageCache` via reproducible 
 
 Across 8 full-resolution photographic benchmarks (nearest-palette RMSE against full-res ground truth, **lower is better**):
 * **Full-res `fast_palette` (`K = 16`):** Oklab RMSE **`0.02243`** (JPEG DC-only: **`0.02320`**) vs. `QuantizerCelebi` (`0.02468`), `palette_generator` (`0.05433`), and `palette_generator_master` (`0.07940`).
-* **Experimental `L1-Oklab-PCA` (`256×256`, `K = 16`):** Oklab RMSE **`0.03490`** vs. `QuantizerCelebi` **`0.03802`** — faster and perceptually tighter simultaneously.
+* **Default `L1-Oklab-PCA` (`256×256`, `K = 16`):** Oklab RMSE **`0.03490`** vs. `QuantizerCelebi` **`0.03802`** — faster and perceptually tighter simultaneously, while delivering **8.3×–14.3× speedups** on worst-case 512×512 full-spectrum noise (`0.50–1.51 ms` vs `4.17–21.55 ms`) and **5.6× lower RMSE** on 256-level grayscale ramps (`0.00294` vs `0.01661`).
 
 ---
 

@@ -249,7 +249,7 @@ FP_EXPORT int32_t fp_quantize_encoded(
   }
 
   int32_t q_status = (flags & FP_FLAG_EXPERIMENTAL_OKLAB_PCA)
-      ? fp_quantize_oklab_pca_hist(h, max_colors, out_colors, out_count, &local_info)
+      ? fp_quantize_oklab_pca_hist(h, max_colors, flags, out_colors, out_count, &local_info)
       : fp_quantize_hist(h, max_colors, flags, out_colors, out_count, &local_info);
   if (out_info) {
     *out_info = local_info;

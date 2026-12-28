@@ -538,24 +538,94 @@ int32_t fp_quantize_oklab_pca_raw(
     return FP_OK;
   }
 
+  /* Guard 1: High-K pure grayscale (chroma_diff == 0 && max_colors > 16):
+   * A 4-bit RGB cube only has 16 diagonal gray bins, so accumulate exact 256-level
+   * luminance in 1 KB and cluster directly in 1D Oklab for full 8-bit gray fidelity. */
+  if (chroma_diff == 0u && max_colors > 16u) {
+    uint32_t gray[256];
+    memset(gray, 0, sizeof(gray));
+    if (channel_fmt == 0) {
+      size_t step = (size_t)stride * 4u, total = pixel_count * 4u;
+      for (size_t i = 0; i < total; i += step) {
+        if (ignore_alpha && pixels[i + 3] < 128u) continue;
+        gray[pixels[i]]++;
+      }
+    } else if (channel_fmt == 1) {
+      size_t step = (size_t)stride * 4u, total = pixel_count * 4u;
+      for (size_t i = 0; i < total; i += step) {
+        if (ignore_alpha && pixels[i + 3] < 128u) continue;
+        gray[pixels[i + 2]]++;
+      }
+    } else if (channel_fmt == 2) {
+      size_t step = (size_t)stride * 3u, total = pixel_count * 3u;
+      for (size_t i = 0; i < total; i += step) {
+        gray[pixels[i]]++;
+      }
+    } else {
+      const uint32_t* argb = (const uint32_t*)pixels;
+      for (size_t i = 0; i < pixel_count; i += stride) {
+        uint32_t px = argb[i];
+        if (ignore_alpha && (px >> 24) < 128u) continue;
+        gray[(px >> 16) & 0xFFu]++;
+      }
+    }
+    free(bins);
+    FpOklabPt gpts[256];
+    uint32_t gm = 0u;
+    for (uint32_t v = 0; v < 256u; ++v) {
+      if (gray[v] == 0u) continue;
+      float L, a, b;
+      fp_srgb_f32_to_oklab((float)v, (float)v, (float)v, &L, &a, &b);
+      gpts[gm].L = L;
+      gpts[gm].a = a;
+      gpts[gm].b = b;
+      gpts[gm].w = gray[v];
+      gm++;
+    }
+    uint32_t polish = (flags & FP_FLAG_WU_ONLY) ? 0u : 3u;
+    return fp_pca_cluster_points(gpts, gm, max_colors, polish, 1, out_colors, out_count, out_info);
+  }
+
   /* Compact non-empty bins to Oklab */
-  FpOklabPt* pts = (FpOklabPt*)malloc(4096u * sizeof(FpOklabPt));
+  uint32_t m = 0u;
+  for (uint32_t i = 0; i < 4096u; ++i) {
+    if (bins[i].w != 0u) m++;
+  }
+
+  /* Guard 2: Ultra-narrow low-contrast gamut (e.g. subtle gradient confined to a few
+   * 4-bit cubes where > max_colors distinct exact colors collapsed into < max_colors bins).
+   * Seamlessly fall back to 5-bit Wu + Oklab Jancey so we never under-populate colors. */
+  if (exact_overflow && m < max_colors) {
+    free(bins);
+    uint32_t fb_flags = flags & ~FP_FLAG_EXPERIMENTAL_OKLAB_PCA;
+    if (channel_fmt == 0) {
+      return fp_quantize_rgba(pixels, len, width, height, max_colors, fb_flags, out_colors, out_count, out_info);
+    } else if (channel_fmt == 1) {
+      return fp_quantize_bgra(pixels, len, width, height, max_colors, fb_flags, out_colors, out_count, out_info);
+    } else if (channel_fmt == 2) {
+      return fp_quantize_rgb(pixels, len, width, height, max_colors, fb_flags, out_colors, out_count, out_info);
+    } else {
+      return fp_quantize_argb((const uint32_t*)pixels, pixel_count, max_colors, fb_flags, out_colors, out_count, out_info);
+    }
+  }
+
+  FpOklabPt* pts = (FpOklabPt*)malloc((size_t)m * sizeof(FpOklabPt));
   if (!pts) {
     free(bins);
     return FP_ERR_ALLOC;
   }
-  uint32_t m = 0u;
+  uint32_t cur = 0u;
   for (uint32_t i = 0; i < 4096u; ++i) {
     uint32_t wt = bins[i].w;
     if (wt == 0u) continue;
     float inv = 1.0f / (float)wt;
     float L, a, b;
     fp_srgb_f32_to_oklab((float)bins[i].r * inv, (float)bins[i].g * inv, (float)bins[i].b * inv, &L, &a, &b);
-    pts[m].L = L;
-    pts[m].a = a;
-    pts[m].b = b;
-    pts[m].w = wt;
-    m++;
+    pts[cur].L = L;
+    pts[cur].a = a;
+    pts[cur].b = b;
+    pts[cur].w = wt;
+    cur++;
   }
   free(bins);
 
@@ -567,8 +637,9 @@ int32_t fp_quantize_oklab_pca_raw(
 }
 
 int32_t fp_quantize_oklab_pca_hist(
-    const FpHist* h,
+    FpHist* h,
     uint32_t max_colors,
+    uint32_t flags,
     FpColor* out_colors,
     uint32_t* out_count,
     FpImageInfo* out_info) {
@@ -609,6 +680,11 @@ int32_t fp_quantize_oklab_pca_hist(
     return FP_OK;
   }
 
+  /* High-K grayscale on compressed image: delegate directly to 5-bit/1D path */
+  if (h->chroma_diff == 0u && max_colors > 16u) {
+    return fp_quantize_hist(h, max_colors, flags & ~FP_FLAG_EXPERIMENTAL_OKLAB_PCA, out_colors, out_count, out_info);
+  }
+
   /* Collapse 5-bit FpHist into 4-bit exact-moment Oklab points (skipping 3D Wu prefix sum!) */
   FpL1Bin* bins = (FpL1Bin*)calloc(4096u, sizeof(FpL1Bin));
   if (!bins) return FP_ERR_ALLOC;
@@ -631,28 +707,40 @@ int32_t fp_quantize_oklab_pca_hist(
     }
   }
 
-  FpOklabPt* pts = (FpOklabPt*)malloc(4096u * sizeof(FpOklabPt));
+  uint32_t m = 0u;
+  for (uint32_t i = 0; i < 4096u; ++i) {
+    if (bins[i].w != 0u) m++;
+  }
+
+  /* Narrow low-contrast gamut guard on compressed images */
+  if (h->exact_overflow && m < max_colors) {
+    free(bins);
+    return fp_quantize_hist(h, max_colors, flags & ~FP_FLAG_EXPERIMENTAL_OKLAB_PCA, out_colors, out_count, out_info);
+  }
+
+  FpOklabPt* pts = (FpOklabPt*)malloc((size_t)m * sizeof(FpOklabPt));
   if (!pts) {
     free(bins);
     return FP_ERR_ALLOC;
   }
-  uint32_t m = 0u;
+  uint32_t cur = 0u;
   for (uint32_t i = 0; i < 4096u; ++i) {
     uint32_t wt = bins[i].w;
     if (wt == 0u) continue;
     float inv = 1.0f / (float)wt;
     float L, a, b;
     fp_srgb_f32_to_oklab((float)bins[i].r * inv, (float)bins[i].g * inv, (float)bins[i].b * inv, &L, &a, &b);
-    pts[m].L = L;
-    pts[m].a = a;
-    pts[m].b = b;
-    pts[m].w = wt;
-    m++;
+    pts[cur].L = L;
+    pts[cur].a = a;
+    pts[cur].b = b;
+    pts[cur].w = wt;
+    cur++;
   }
   free(bins);
 
+  uint32_t polish = (flags & FP_FLAG_WU_ONLY) ? 0u : 3u;
   int32_t st = fp_pca_cluster_points(
-      pts, m, max_colors, 3u, (h->chroma_diff == 0u) ? 1 : 0, out_colors, out_count, out_info);
+      pts, m, max_colors, polish, (h->chroma_diff == 0u) ? 1 : 0, out_colors, out_count, out_info);
   free(pts);
   return st;
 }

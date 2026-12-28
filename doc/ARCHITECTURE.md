@@ -18,15 +18,13 @@ Flutter's default `ColorScheme.fromImageProvider` and classic palette packages p
 2. **Streaming Zero-Framebuffer PNG Decoder (`src/fp_png.c`):**
    * Self-contained RFC 1951 bulk inflate + ARM64 NEON / x86-64 SSE2 scanline unfiltering accumulates pixels directly into the 5-bit Wu histogram using only ~64 KB of RAM (avoiding a 33 MB RGBA framebuffer on 4K PNGs).
    * Indexed (`PLTE`) PNGs count palette indices directly before mapping the $\le 256$ entries.
-3. **Cache-Resident Wu + Oklab Hamerly-TIE Jancey K-Means (`src/fp_quantize.c`):**
-   * **Exact-palette early exit:** Images with $\le K$ unique colors return lossless exact colors with zero clustering.
-   * **Grayscale 1D fast path:** Monochrome images skip the 3D prefix sum entirely.
-   * **5-bit Wu 3D moment table (`33³`, ~842 KB):** Fits in L2 cache and compacts millions of pixels into exact-mean weighted bins.
-   * **SIMD Oklab + Hamerly-TIE Accelerated Jancey K-Means:** 4-wide NEON/SSE2 sRGB → Oklab (branchless Newton-Raphson `cbrt`) paired with Hamerly's triangle-inequality pruning and safeguarded Jancey successive over-relaxation (Bounds, Celebi, & Maxwell, 2024).
-4. **Experimental L1-Oklab-PCA Mode (`src/fp_oklab_pca.c`, `PaletteMode.experimentalOklabPca`):**
+3. **Default `L1-Oklab-PCA` Engine (`src/fp_oklab_pca.c`, `PaletteMode.oklabPca`):**
    * Replaces the 842 KB 5-bit SoA Wu cube + 3D prefix sum with a **64 KB L1-resident AoS 4-bit exact-moment lattice** (`4096 × 16 B`): every pixel updates `{w, sum_r, sum_g, sum_b}` in **one cache-line touch / one 128-bit NEON `vaddq_u32` instruction**, with zero `m2` array.
    * Compacts the ~200–500 non-empty exact-mean bins into Oklab and performs **oblique Principal-Component Bipartitioning** directly in Oklab (weighted $3 \times 3$ covariance eigenvector via power iteration + in-place hyperplane partition), followed by a 3-iteration SIMD Jancey polish.
-   * Delivers **3.5×–5.3× further speedup** (`0.15 ms` at $K=16$, `0.28 ms` at $K=128$ on `256×256` — **205×–465× faster than `QuantizerCelebi`**) and **13× less RAM**, while still achieving **lower Oklab RMSE than both `QuantizerCelebi` and `palette_generator`**.
+   * Includes three zero-cost automatic guards: lossless exact-palette early exit ($\le K$ unique colors), exact 256-level 1D grayscale quantization for high-$K$ monochrome inputs, and transparent 5-bit Wu fallback on ultra-narrow low-contrast gamuts.
+   * Delivers **3.5×–14.3× faster quantization** (`0.15 ms` at $K=16$, `0.28 ms` at $K=128$ on `256×256` — **205×–465× faster than `QuantizerCelebi`**) and **13× less RAM**, while achieving **lower Oklab RMSE than both `QuantizerCelebi` and `palette_generator`**.
+4. **Classic Wu + Hamerly-TIE Jancey Fallback (`src/fp_quantize.c`, `PaletteMode.wuJancey`):**
+   * Available anytime via `PaletteOptions(mode: PaletteMode.wuJancey)` for callers who specifically want the classic 842 KB L2-resident 5-bit Wu 3D moment table (`33³`) + 4-wide NEON/SSE2 Oklab Hamerly-TIE Accelerated Jancey K-Means pipeline.
 
 5. **Zero-Dependency Dart Build Hooks (`hook/build.dart`):**
    * Compiles cleanly into an ~83 KB native library via `native_toolchain_c` with zero external libraries (no Rust, no `libjpeg-turbo`, no `zlib`) and zero-copy `isLeaf: true` `TypedData.address` FFI calls.

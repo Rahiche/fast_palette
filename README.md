@@ -44,11 +44,11 @@ Extract vivid, perceptually accurate **Oklab** palettes and Material 3 `ColorSch
 
 ---
 
-## Experimental Mode: `L1-Oklab-PCA`
+## Default Engine: `L1-Oklab-PCA` (`PaletteMode.oklabPca`)
 
-For real-time 60–120fps video halos, camera streams, and high-throughput feeds, opt into `PaletteMode.experimentalOklabPca` — a **64 KB L1-resident AoS NEON lattice** paired with **oblique Oklab Principal-Component Bipartitioning** (13× less RAM, tested across macOS, iOS, Android AOT, and Web with lower Oklab RMSE than `QuantizerCelebi`):
+Out of the box, `fast_palette` runs **`PaletteMode.oklabPca`** — a **64 KB L1-resident AoS NEON lattice** paired with **oblique Oklab Principal-Component Bipartitioning** and automatic lossless exact-palette, 256-level grayscale, and narrow-gamut guards (13× less RAM, verified across macOS, iOS, Android AOT, and Web with lower Oklab RMSE than `QuantizerCelebi`). Need classic 5-bit Wu + Hamerly-TIE Jancey instead? Pass `PaletteOptions(mode: PaletteMode.wuJancey)` anytime:
 
-| Platform *(256×256, K = 16)* | `experimentalOklabPca` | `standard` | `QuantizerCelebi` |
+| Platform *(256×256, K = 16)* | `oklabPca` *(Default)* | `wuJancey` *(Fallback)* | `QuantizerCelebi` |
 | :--- | ---: | ---: | ---: |
 | **macOS (M3)** | **0.15 ms** | 0.52 ms *(3.5×)* | 69.5 ms *(465×)* |
 | **iOS (Simulator)** | **0.29 ms** | 0.53 ms *(1.8×)* | 19.8 ms *(69×)* |
@@ -79,12 +79,15 @@ final vibrant = palette.vibrant?.color;
 final readableText = palette.dominant?.bodyTextColor; // WCAG AA >= 4.5:1
 final colorScheme = palette.toColorScheme(brightness: Brightness.dark);
 
-// 3. Real-time 60fps video / camera frame extraction (zero-copy RGBA, experimental L1-Oklab-PCA mode: ~0.15 ms!)
-final framePalette = extractPaletteFromRgba(
+// 3. Real-time 60fps video / camera frame extraction (L1-Oklab-PCA is default: ~0.15 ms!)
+final framePalette = extractPaletteFromRgba(rgba, width: 256, height: 256);
+
+// 4. Optional classic 5-bit Wu + Hamerly-TIE Jancey fallback if ever needed
+final classic = extractPaletteFromRgba(
   rgba,
   width: 256,
   height: 256,
-  options: const PaletteOptions(mode: PaletteMode.experimentalOklabPca),
+  options: const PaletteOptions(mode: PaletteMode.wuJancey),
 );
 ```
 
