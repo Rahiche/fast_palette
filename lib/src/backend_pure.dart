@@ -39,7 +39,8 @@ double _srgbFToLinear(double v) {
   if (v >= 255.0) return 1.0;
   final idx = v.toInt();
   final frac = v - idx;
-  return _srgbToLinear[idx] + frac * (_srgbToLinear[idx + 1] - _srgbToLinear[idx]);
+  return _srgbToLinear[idx] +
+      frac * (_srgbToLinear[idx + 1] - _srgbToLinear[idx]);
 }
 
 double _cbrt(double x) => x <= 0.0 ? 0.0 : math.pow(x, 1.0 / 3.0).toDouble();
@@ -47,14 +48,16 @@ double _cbrt(double x) => x <= 0.0 ? 0.0 : math.pow(x, 1.0 / 3.0).toDouble();
 int _linearToSrgb8(double v) {
   if (v <= 0.0) return 0;
   if (v >= 1.0) return 255;
-  final s = v <= 0.0031308
-      ? 12.92 * v
-      : 1.055 * math.pow(v, 1.0 / 2.4) - 0.055;
+  final s = v <= 0.0031308 ? 12.92 * v : 1.055 * math.pow(v, 1.0 / 2.4) - 0.055;
   final iv = (s * 255.0 + 0.5).toInt();
   return iv < 0 ? 0 : (iv > 255 ? 255 : iv);
 }
 
-(double, double, double) _srgbToOklab(double rSrgb, double gSrgb, double bSrgb) {
+(double, double, double) _srgbToOklab(
+  double rSrgb,
+  double gSrgb,
+  double bSrgb,
+) {
   final r = _srgbFToLinear(rSrgb);
   final g = _srgbFToLinear(gSrgb);
   final b = _srgbFToLinear(bSrgb);
@@ -248,8 +251,16 @@ PaletteResult _quantizeHistPure(
   }
 
   // Default L1-Oklab-PCA mode (with automatic high-K grayscale & narrow-gamut fallback to 5-bit Wu)
-  if (options.mode == PaletteMode.oklabPca && !options.wuOnly && !(h.chromaDiff == 0 && maxColors > 16)) {
-    final pcaRes = _quantizeOklabPcaPure(h, width, height, maxColors, options.wuOnly);
+  if (options.mode == PaletteMode.oklabPca &&
+      !options.wuOnly &&
+      !(h.chromaDiff == 0 && maxColors > 16)) {
+    final pcaRes = _quantizeOklabPcaPure(
+      h,
+      width,
+      height,
+      maxColors,
+      options.wuOnly,
+    );
     if (pcaRes != null) return pcaRes;
   }
 
@@ -292,8 +303,17 @@ PaletteResult _quantizeHistPure(
 
   if (m <= maxColors) {
     return _emitPure(
-      pL, pa, pb, pw, m, width, height, h.totalPixels, m,
-      h.chromaDiff == 0, 0,
+      pL,
+      pa,
+      pb,
+      pw,
+      m,
+      width,
+      height,
+      h.totalPixels,
+      m,
+      h.chromaDiff == 0,
+      0,
     );
   }
 
@@ -346,7 +366,16 @@ PaletteResult _quantizeHistPure(
     return _volF64(c, h.m2) - (dr * dr + dg * dg + db * db) / w;
   }
 
-  (double, int) maximize(_Box c, int dir, int first, int last, int wr, int wg, int wb, int ww) {
+  (double, int) maximize(
+    _Box c,
+    int dir,
+    int first,
+    int last,
+    int wr,
+    int wg,
+    int wb,
+    int ww,
+  ) {
     final br = _bottom(c, dir, h.mr);
     final bg = _bottom(c, dir, h.mg);
     final bb = _bottom(c, dir, h.mb);
@@ -395,11 +424,20 @@ PaletteResult _quantizeHistPure(
     two.g1 = one.g1;
     two.b1 = one.b1;
     if (dir == 0) {
-      one.r1 = cr; two.r0 = cr; two.g0 = one.g0; two.b0 = one.b0;
+      one.r1 = cr;
+      two.r0 = cr;
+      two.g0 = one.g0;
+      two.b0 = one.b0;
     } else if (dir == 1) {
-      one.g1 = cg; two.r0 = one.r0; two.g0 = cg; two.b0 = one.b0;
+      one.g1 = cg;
+      two.r0 = one.r0;
+      two.g0 = cg;
+      two.b0 = one.b0;
     } else {
-      one.b1 = cb; two.r0 = one.r0; two.g0 = one.g0; two.b0 = cb;
+      one.b1 = cb;
+      two.r0 = one.r0;
+      two.g0 = one.g0;
+      two.b0 = cb;
     }
     one.vol = (one.r1 - one.r0) * (one.g1 - one.g0) * (one.b1 - one.b0);
     two.vol = (two.r1 - two.r0) * (two.g1 - two.g0) * (two.b1 - two.b0);
@@ -462,8 +500,17 @@ PaletteResult _quantizeHistPure(
 
   if (options.wuOnly || k == 0) {
     return _emitPure(
-      cL, ca, cb, pop, k, width, height, h.totalPixels, m,
-      h.chromaDiff == 0, 0,
+      cL,
+      ca,
+      cb,
+      pop,
+      k,
+      width,
+      height,
+      h.totalPixels,
+      m,
+      h.chromaDiff == 0,
+      0,
     );
   }
 
@@ -606,8 +653,17 @@ PaletteResult _quantizeHistPure(
   }
 
   return _emitPure(
-    cL, ca, cb, pop, k, width, height, h.totalPixels, m,
-    h.chromaDiff == 0, itersRun,
+    cL,
+    ca,
+    cb,
+    pop,
+    k,
+    width,
+    height,
+    h.totalPixels,
+    m,
+    h.chromaDiff == 0,
+    itersRun,
   );
 }
 
@@ -667,8 +723,17 @@ PaletteResult? _quantizeOklabPcaPure(
 
   if (m <= maxColors) {
     return _emitPure(
-      pL, pa, pb, pw, m, width, height, h.totalPixels, m,
-      h.chromaDiff == 0, 0,
+      pL,
+      pa,
+      pb,
+      pw,
+      m,
+      width,
+      height,
+      h.totalPixels,
+      m,
+      h.chromaDiff == 0,
+      0,
     );
   }
 
@@ -761,8 +826,14 @@ PaletteResult? _quantizeOklabPcaPure(
     for (var i = lo; i < hi; i++) {
       if ((pL[i] - mL) * vL + (pa[i] - ma) * va + (pb[i] - mb) * vb < 0.0) {
         final tL = pL[mid], ta = pa[mid], tb = pb[mid], tw = pw[mid];
-        pL[mid] = pL[i]; pa[mid] = pa[i]; pb[mid] = pb[i]; pw[mid] = pw[i];
-        pL[i] = tL; pa[i] = ta; pb[i] = tb; pw[i] = tw;
+        pL[mid] = pL[i];
+        pa[mid] = pa[i];
+        pb[mid] = pb[i];
+        pw[mid] = pw[i];
+        pL[i] = tL;
+        pa[i] = ta;
+        pb[i] = tb;
+        pw[i] = tw;
         mid++;
       }
     }
@@ -794,7 +865,10 @@ PaletteResult? _quantizeOklabPcaPure(
       for (var j = 0; j < k; j++) {
         final dL = L - cL[j], da = a - ca[j], db = b - cb[j];
         final d2 = dL * dL + da * da + db * db;
-        if (d2 < bestD2) { bestD2 = d2; bestK = j; }
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          bestK = j;
+        }
       }
       final w = pw[i];
       sumL[bestK] += L * w;
@@ -804,7 +878,10 @@ PaletteResult? _quantizeOklabPcaPure(
     }
     final alpha = (it + 1 < polish) ? 1.4 : 1.0;
     for (var j = 0; j < k; j++) {
-      if (pop[j] == 0) { cL[j] = ca[j] = cb[j] = 1e10; continue; }
+      if (pop[j] == 0) {
+        cL[j] = ca[j] = cb[j] = 1e10;
+        continue;
+      }
       final inv = 1.0 / pop[j];
       final mL = sumL[j] * inv, ma = suma[j] * inv, mb = sumb[j] * inv;
       cL[j] = (cL[j] + alpha * (mL - cL[j])).clamp(0.0, 1.0);
@@ -814,8 +891,17 @@ PaletteResult? _quantizeOklabPcaPure(
   }
 
   return _emitPure(
-    cL, ca, cb, pop, k, width, height, h.totalPixels, m,
-    h.chromaDiff == 0, polish,
+    cL,
+    ca,
+    cb,
+    pop,
+    k,
+    width,
+    height,
+    h.totalPixels,
+    m,
+    h.chromaDiff == 0,
+    polish,
   );
 }
 
@@ -953,10 +1039,7 @@ PaletteResult quantizeRgbBackend(
   return _quantizeHistPure(h, width, height, options);
 }
 
-PaletteResult quantizeArgbBackend(
-  Uint32List argb,
-  PaletteOptions options,
-) {
+PaletteResult quantizeArgbBackend(Uint32List argb, PaletteOptions options) {
   final pixelCount = argb.length;
   if (pixelCount == 0) {
     throw ArgumentError('Empty ARGB pixel list.');

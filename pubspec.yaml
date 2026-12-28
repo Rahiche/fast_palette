@@ -1,13 +1,17 @@
 name: fast_palette
 description: >-
-  Ultra-fast dominant color and palette extraction for Flutter and Dart powered
-  by zero-dependency C99 SIMD (NEON/SSE2 via Build Hooks), compressed-domain
-  JPEG DC decoding, streaming PNG decoding, and Oklab TIE-Jancey k-means.
+  Ultra-fast dominant color and Oklab palette extraction for Flutter and Dart,
+  powered by zero-dependency C99 SIMD, Build Hooks, and real-time 120Hz support.
 version: 0.1.0
 homepage: https://rahiche.github.io/fast_palette/
 repository: https://github.com/Rahiche/fast_palette
 issue_tracker: https://github.com/Rahiche/fast_palette/issues
-publish_to: none
+topics:
+  - color
+  - palette
+  - image
+  - material
+  - ffi
 
 environment:
   sdk: ^3.10.0

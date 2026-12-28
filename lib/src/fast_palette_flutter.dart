@@ -102,7 +102,10 @@ abstract final class FastPalette {
     PaletteOptions options = const PaletteOptions(),
   }) async {
     final data = await (bundle ?? rootBundle).load(assetKey);
-    final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    final bytes = data.buffer.asUint8List(
+      data.offsetInBytes,
+      data.lengthInBytes,
+    );
     return fromBytes(bytes, options: options);
   }
 
@@ -119,7 +122,9 @@ abstract final class FastPalette {
     PaletteOptions options = const PaletteOptions(),
     ImageConfiguration configuration = ImageConfiguration.empty,
   }) async {
-    final unwrapped = provider is ResizeImage ? provider.imageProvider : provider;
+    final unwrapped = provider is ResizeImage
+        ? provider.imageProvider
+        : provider;
 
     if (unwrapped is MemoryImage) {
       return fromBytes(unwrapped.bytes, options: options);
@@ -130,11 +135,7 @@ abstract final class FastPalette {
     if (unwrapped is AssetImage) {
       try {
         final key = await unwrapped.obtainKey(configuration);
-        return await fromAsset(
-          key.name,
-          bundle: key.bundle,
-          options: options,
-        );
+        return await fromAsset(key.name, bundle: key.bundle, options: options);
       } catch (_) {
         // Fall through to generic provider resolution if key/bundle fails.
       }

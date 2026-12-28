@@ -221,7 +221,9 @@ class PaletteResult {
 
 double _srgbChannelToRelativeLuminance(int c8) {
   final v = c8 / 255.0;
-  return v <= 0.04045 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+  return v <= 0.04045
+      ? v / 12.92
+      : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
 }
 
 /// Relative luminance per WCAG 2.1 `[0.0, 1.0]`.

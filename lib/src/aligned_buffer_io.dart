@@ -10,9 +10,9 @@ import 'fast_palette_bindings.dart' as native;
 /// allocations and memory-bandwidth copies across the FFI boundary.
 class AlignedPixelBuffer implements ffi.Finalizable {
   static final ffi.NativeFinalizer _finalizer = ffi.NativeFinalizer(
-    ffi.Native.addressOf<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
-      native.fpAlignedFreeFinalizer,
-    ),
+    ffi.Native.addressOf<
+      ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>
+    >(native.fpAlignedFreeFinalizer),
   );
 
   final ffi.Pointer<ffi.Uint8> _ptr;

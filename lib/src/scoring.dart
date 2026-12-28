@@ -49,28 +49,52 @@ class _Target {
 }
 
 const _tVibrant = _Target(
-  minSat: 0.35, targetSat: 1.0, maxSat: 1.0,
-  minLuma: 0.30, targetLuma: 0.50, maxLuma: 0.70,
+  minSat: 0.35,
+  targetSat: 1.0,
+  maxSat: 1.0,
+  minLuma: 0.30,
+  targetLuma: 0.50,
+  maxLuma: 0.70,
 );
 const _tLightVibrant = _Target(
-  minSat: 0.35, targetSat: 1.0, maxSat: 1.0,
-  minLuma: 0.55, targetLuma: 0.74, maxLuma: 1.0,
+  minSat: 0.35,
+  targetSat: 1.0,
+  maxSat: 1.0,
+  minLuma: 0.55,
+  targetLuma: 0.74,
+  maxLuma: 1.0,
 );
 const _tDarkVibrant = _Target(
-  minSat: 0.35, targetSat: 1.0, maxSat: 1.0,
-  minLuma: 0.0, targetLuma: 0.26, maxLuma: 0.45,
+  minSat: 0.35,
+  targetSat: 1.0,
+  maxSat: 1.0,
+  minLuma: 0.0,
+  targetLuma: 0.26,
+  maxLuma: 0.45,
 );
 const _tMuted = _Target(
-  minSat: 0.0, targetSat: 0.30, maxSat: 0.40,
-  minLuma: 0.30, targetLuma: 0.50, maxLuma: 0.70,
+  minSat: 0.0,
+  targetSat: 0.30,
+  maxSat: 0.40,
+  minLuma: 0.30,
+  targetLuma: 0.50,
+  maxLuma: 0.70,
 );
 const _tLightMuted = _Target(
-  minSat: 0.0, targetSat: 0.30, maxSat: 0.40,
-  minLuma: 0.55, targetLuma: 0.74, maxLuma: 1.0,
+  minSat: 0.0,
+  targetSat: 0.30,
+  maxSat: 0.40,
+  minLuma: 0.55,
+  targetLuma: 0.74,
+  maxLuma: 1.0,
 );
 const _tDarkMuted = _Target(
-  minSat: 0.0, targetSat: 0.30, maxSat: 0.40,
-  minLuma: 0.0, targetLuma: 0.26, maxLuma: 0.45,
+  minSat: 0.0,
+  targetSat: 0.30,
+  maxSat: 0.40,
+  minLuma: 0.0,
+  targetLuma: 0.26,
+  maxLuma: 0.45,
 );
 
 /// Builds a full [PaletteResult] with semantic swatches and Material 3 seed colors.
@@ -93,7 +117,10 @@ PaletteResult buildPaletteResult(
     );
   }
 
-  final hsls = List<_Hsl>.generate(colors.length, (i) => _argbToHsl(colors[i].argb));
+  final hsls = List<_Hsl>.generate(
+    colors.length,
+    (i) => _argbToHsl(colors[i].argb),
+  );
   final maxPop = colors.first.population;
   final used = <int>{};
 
@@ -107,7 +134,9 @@ PaletteResult buildPaletteResult(
       if (hsl.l < target.minLuma || hsl.l > target.maxLuma) continue;
       final satScore = 0.24 * (1.0 - (hsl.s - target.targetSat).abs());
       final lumaScore = 0.52 * (1.0 - (hsl.l - target.targetLuma).abs());
-      final popScore = maxPop > 0 ? 0.24 * (colors[i].population / maxPop) : 0.0;
+      final popScore = maxPop > 0
+          ? 0.24 * (colors[i].population / maxPop)
+          : 0.0;
       final score = satScore + lumaScore + popScore;
       if (score > bestScore) {
         bestScore = score;

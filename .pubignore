@@ -1,0 +1,23 @@
+# Exclude non-package repo directories & build artifacts from pub.dev archive
+.github/
+benchmark/
+web_demo/
+build/
+**/build/
+.dart_tool/
+**/.dart_tool/
+example/ios/Pods/
+example/ios/.symlinks/
+example/ios/Flutter/ephemeral/
+example/macos/Flutter/ephemeral/
+example/android/.gradle/
+example/android/local.properties
+example/assets/photo_4k_baseline.jpg
+example/assets/photo_4k_progressive.jpg
+*.dylib
+*.so
+*.dll
+*.a
+*.o
+.DS_Store
+**/.DS_Store

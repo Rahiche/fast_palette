@@ -48,7 +48,9 @@ double _paletteDistance(PaletteResult a, PaletteResult b) {
   var weightedSum = 0.0;
   var totalWeight = 0.0;
   for (final ca in a.colors) {
-    final best = b.colors.map((cb) => _rgbDist(ca.argb, cb.argb)).reduce(math.min);
+    final best = b.colors
+        .map((cb) => _rgbDist(ca.argb, cb.argb))
+        .reduce(math.min);
     weightedSum += best * ca.percentage;
     totalWeight += ca.percentage;
   }
@@ -63,40 +65,43 @@ void main() {
       expect(isUsingNativeBackend, isTrue);
     });
 
-    test('exact palette fast path returns lossless colors with 0 iterations', () {
-      const exactColors = [
-        0xFFE63946, // crimson
-        0xFF1D3557, // navy
-        0xFF2A9D8F, // teal
-        0xFFE9C46A, // saffron
-      ];
-      final argb = Uint32List(100 * 100);
-      for (var i = 0; i < argb.length; i++) {
-        // Weighted: 50%, 25%, 15%, 10%
-        final r = i % 100;
-        if (r < 50) {
-          argb[i] = exactColors[0];
-        } else if (r < 75) {
-          argb[i] = exactColors[1];
-        } else if (r < 90) {
-          argb[i] = exactColors[2];
-        } else {
-          argb[i] = exactColors[3];
+    test(
+      'exact palette fast path returns lossless colors with 0 iterations',
+      () {
+        const exactColors = [
+          0xFFE63946, // crimson
+          0xFF1D3557, // navy
+          0xFF2A9D8F, // teal
+          0xFFE9C46A, // saffron
+        ];
+        final argb = Uint32List(100 * 100);
+        for (var i = 0; i < argb.length; i++) {
+          // Weighted: 50%, 25%, 15%, 10%
+          final r = i % 100;
+          if (r < 50) {
+            argb[i] = exactColors[0];
+          } else if (r < 75) {
+            argb[i] = exactColors[1];
+          } else if (r < 90) {
+            argb[i] = exactColors[2];
+          } else {
+            argb[i] = exactColors[3];
+          }
         }
-      }
 
-      final result = extractPaletteFromArgb(
-        argb,
-        options: const PaletteOptions(maxColors: 16),
-      );
+        final result = extractPaletteFromArgb(
+          argb,
+          options: const PaletteOptions(maxColors: 16),
+        );
 
-      expect(result.info.isExact, isTrue);
-      expect(result.info.kmeansIterations, 0);
-      expect(result.colors.length, 4);
-      expect(result.colors.map((c) => c.argb).toList(), exactColors);
-      expect(result.dominant!.argb, exactColors[0]);
-      expect(result.dominant!.percentage, closeTo(0.50, 1e-6));
-    });
+        expect(result.info.isExact, isTrue);
+        expect(result.info.kmeansIterations, 0);
+        expect(result.colors.length, 4);
+        expect(result.colors.map((c) => c.argb).toList(), exactColors);
+        expect(result.dominant!.argb, exactColors[0]);
+        expect(result.dominant!.percentage, closeTo(0.50, 1e-6));
+      },
+    );
 
     test('grayscale fast path detects monochrome images accurately', () {
       final rgba = Uint8List(128 * 128 * 4);
@@ -147,9 +152,24 @@ void main() {
       }
 
       const opts = PaletteOptions(maxColors: 12);
-      final rRgba = extractPaletteFromRgba(rgba, width: w, height: h, options: opts);
-      final rBgra = extractPaletteFromBgra(bgra, width: w, height: h, options: opts);
-      final rRgb = extractPaletteFromRgb(rgb, width: w, height: h, options: opts);
+      final rRgba = extractPaletteFromRgba(
+        rgba,
+        width: w,
+        height: h,
+        options: opts,
+      );
+      final rBgra = extractPaletteFromBgra(
+        bgra,
+        width: w,
+        height: h,
+        options: opts,
+      );
+      final rRgb = extractPaletteFromRgb(
+        rgb,
+        width: w,
+        height: h,
+        options: opts,
+      );
       final rArgb = extractPaletteFromArgb(argb, options: opts);
 
       expect(rBgra.colors, equals(rRgba.colors));
@@ -196,7 +216,12 @@ void main() {
       final rgba = _makeSyntheticRgba(w, h);
       const opts = PaletteOptions(maxColors: 16);
 
-      final nativeRes = extractPaletteFromRgba(rgba, width: w, height: h, options: opts);
+      final nativeRes = extractPaletteFromRgba(
+        rgba,
+        width: w,
+        height: h,
+        options: opts,
+      );
       final pureRes = pure.quantizeRgbaBackend(rgba, w, h, opts);
 
       expect(nativeRes.info.usedNativeBackend, isTrue);
@@ -212,121 +237,157 @@ void main() {
       }
     });
 
-    test('TIE-Jancey converges cleanly for large K=128 without oscillation', () {
-      const w = 256, h = 256;
-      final rgba = _makeSyntheticRgba(w, h);
-      final jancey = extractPaletteFromRgba(
-        rgba,
-        width: w,
-        height: h,
-        options: const PaletteOptions(maxColors: 128, usePureLloyd: false),
-      );
-      final lloyd = extractPaletteFromRgba(
-        rgba,
-        width: w,
-        height: h,
-        options: const PaletteOptions(maxColors: 128, usePureLloyd: true),
-      );
-      expect(jancey.colors.length, greaterThan(64));
-      expect(lloyd.colors.length, greaterThan(64));
-      expect(jancey.colors.first.population, greaterThan(0));
-    });
+    test(
+      'TIE-Jancey converges cleanly for large K=128 without oscillation',
+      () {
+        const w = 256, h = 256;
+        final rgba = _makeSyntheticRgba(w, h);
+        final jancey = extractPaletteFromRgba(
+          rgba,
+          width: w,
+          height: h,
+          options: const PaletteOptions(maxColors: 128, usePureLloyd: false),
+        );
+        final lloyd = extractPaletteFromRgba(
+          rgba,
+          width: w,
+          height: h,
+          options: const PaletteOptions(maxColors: 128, usePureLloyd: true),
+        );
+        expect(jancey.colors.length, greaterThan(64));
+        expect(lloyd.colors.length, greaterThan(64));
+        expect(jancey.colors.first.population, greaterThan(0));
+      },
+    );
 
-    test('oklabPca is default, wuJancey fallback works, and grayscale/narrow-gamut guards hold', () {
-      expect(const PaletteOptions().mode, PaletteMode.oklabPca);
-      expect(PaletteMode.values.first, PaletteMode.oklabPca);
-      expect(PaletteMode.experimentalOklabPca, PaletteMode.oklabPca);
-      expect(PaletteMode.standard, PaletteMode.wuJancey);
+    test(
+      'oklabPca is default, wuJancey fallback works, and grayscale/narrow-gamut guards hold',
+      () {
+        expect(const PaletteOptions().mode, PaletteMode.oklabPca);
+        expect(PaletteMode.values.first, PaletteMode.oklabPca);
+        expect(PaletteMode.experimentalOklabPca, PaletteMode.oklabPca);
+        expect(PaletteMode.standard, PaletteMode.wuJancey);
 
-      const w = 256, h = 256;
-      final rgba = _makeSyntheticRgba(w, h);
-      final wu = extractPaletteFromRgba(
-        rgba,
-        width: w,
-        height: h,
-        options: const PaletteOptions(maxColors: 16, mode: PaletteMode.wuJancey),
-      );
-      final pca = extractPaletteFromRgba(
-        rgba,
-        width: w,
-        height: h,
-        options: const PaletteOptions(maxColors: 16), // default: PaletteMode.oklabPca
-      );
-      final pcaPure = pure.quantizeRgbaBackend(
-        rgba,
-        w,
-        h,
-        const PaletteOptions(maxColors: 16, mode: PaletteMode.oklabPca),
-      );
-      expect(pca.colors.length, greaterThanOrEqualTo(8));
-      expect(_paletteDistance(wu, pca), lessThan(8.0));
-      expect(_paletteDistance(pca, pcaPure), lessThan(3.0));
+        const w = 256, h = 256;
+        final rgba = _makeSyntheticRgba(w, h);
+        final wu = extractPaletteFromRgba(
+          rgba,
+          width: w,
+          height: h,
+          options: const PaletteOptions(
+            maxColors: 16,
+            mode: PaletteMode.wuJancey,
+          ),
+        );
+        final pca = extractPaletteFromRgba(
+          rgba,
+          width: w,
+          height: h,
+          options: const PaletteOptions(
+            maxColors: 16,
+          ), // default: PaletteMode.oklabPca
+        );
+        final pcaPure = pure.quantizeRgbaBackend(
+          rgba,
+          w,
+          h,
+          const PaletteOptions(maxColors: 16, mode: PaletteMode.oklabPca),
+        );
+        expect(pca.colors.length, greaterThanOrEqualTo(8));
+        expect(_paletteDistance(wu, pca), lessThan(8.0));
+        expect(_paletteDistance(pca, pcaPure), lessThan(3.0));
 
-      // Edge cases: 1x1, all-transparent, maxColors=1, maxColors=256, high-K grayscale, narrow-gamut
-      final onePx = Uint8List.fromList([255, 64, 128, 255]);
-      final rOne = extractPaletteFromRgba(onePx, width: 1, height: 1);
-      expect(rOne.colors.length, 1);
-      expect(rOne.dominant!.argb, 0xFFFF4080);
+        // Edge cases: 1x1, all-transparent, maxColors=1, maxColors=256, high-K grayscale, narrow-gamut
+        final onePx = Uint8List.fromList([255, 64, 128, 255]);
+        final rOne = extractPaletteFromRgba(onePx, width: 1, height: 1);
+        expect(rOne.colors.length, 1);
+        expect(rOne.dominant!.argb, 0xFFFF4080);
 
-      final transparent = Uint8List(32 * 32 * 4);
-      final rTrans = extractPaletteFromRgba(transparent, width: 32, height: 32);
-      expect(rTrans.colors, isEmpty);
+        final transparent = Uint8List(32 * 32 * 4);
+        final rTrans = extractPaletteFromRgba(
+          transparent,
+          width: 32,
+          height: 32,
+        );
+        expect(rTrans.colors, isEmpty);
 
-      final rOneColor = extractPaletteFromRgba(
-        rgba, width: w, height: h,
-        options: const PaletteOptions(maxColors: 1),
-      );
-      expect(rOneColor.colors.length, 1);
+        final rOneColor = extractPaletteFromRgba(
+          rgba,
+          width: w,
+          height: h,
+          options: const PaletteOptions(maxColors: 1),
+        );
+        expect(rOneColor.colors.length, 1);
 
-      final r256 = extractPaletteFromRgba(
-        rgba, width: w, height: h,
-        options: const PaletteOptions(maxColors: 256),
-      );
-      expect(r256.colors.length, greaterThanOrEqualTo(16));
+        final r256 = extractPaletteFromRgba(
+          rgba,
+          width: w,
+          height: h,
+          options: const PaletteOptions(maxColors: 256),
+        );
+        expect(r256.colors.length, greaterThanOrEqualTo(16));
 
-      // Guard 1: 256-level grayscale ramp at K=64 gets full 64 shades (better than 5-bit Wu's 32!)
-      final gray = Uint8List(64 * 64 * 4);
-      for (var i = 0; i < 64 * 64; i++) {
-        final v = i & 0xFF;
-        gray[i * 4] = v; gray[i * 4 + 1] = v; gray[i * 4 + 2] = v; gray[i * 4 + 3] = 255;
-      }
-      final rGray8 = extractPaletteFromRgba(
-        gray, width: 64, height: 64,
-        options: const PaletteOptions(maxColors: 8),
-      );
-      expect(rGray8.info.isGrayscale, isTrue);
-      expect(rGray8.colors.length, 8);
-
-      final rGray64 = extractPaletteFromRgba(
-        gray, width: 64, height: 64,
-        options: const PaletteOptions(maxColors: 64),
-      );
-      expect(rGray64.info.isGrayscale, isTrue);
-      expect(rGray64.colors.length, greaterThanOrEqualTo(60));
-
-      // Guard 2: Ultra-narrow dark gradient never under-populates colors
-      final dark = Uint8List(128 * 128 * 4);
-      for (var y = 0; y < 128; y++) {
-        for (var x = 0; x < 128; x++) {
-          final i = (y * 128 + x) * 4;
-          dark[i] = 10 + (x >> 2);
-          dark[i + 1] = 10 + (y >> 2);
-          dark[i + 2] = 14 + ((x + y) >> 3);
-          dark[i + 3] = 255;
+        // Guard 1: 256-level grayscale ramp at K=64 gets full 64 shades (better than 5-bit Wu's 32!)
+        final gray = Uint8List(64 * 64 * 4);
+        for (var i = 0; i < 64 * 64; i++) {
+          final v = i & 0xFF;
+          gray[i * 4] = v;
+          gray[i * 4 + 1] = v;
+          gray[i * 4 + 2] = v;
+          gray[i * 4 + 3] = 255;
         }
-      }
-      final rDark = extractPaletteFromRgba(
-        dark, width: 128, height: 128,
-        options: const PaletteOptions(maxColors: 64),
-      );
-      expect(rDark.colors.length, greaterThan(24));
+        final rGray8 = extractPaletteFromRgba(
+          gray,
+          width: 64,
+          height: 64,
+          options: const PaletteOptions(maxColors: 8),
+        );
+        expect(rGray8.info.isGrayscale, isTrue);
+        expect(rGray8.colors.length, 8);
 
-      // Exact-palette fast path must also work in default oklabPca mode
-      final argb = Uint32List.fromList(List.generate(4096, (i) => i.isEven ? 0xFFE63946 : 0xFF1D3557));
-      final exact = extractPaletteFromArgb(argb, options: const PaletteOptions(maxColors: 8));
-      expect(exact.info.isExact, isTrue);
-      expect(exact.colors.map((c) => c.argb).toSet(), {0xFFE63946, 0xFF1D3557});
-    });
+        final rGray64 = extractPaletteFromRgba(
+          gray,
+          width: 64,
+          height: 64,
+          options: const PaletteOptions(maxColors: 64),
+        );
+        expect(rGray64.info.isGrayscale, isTrue);
+        expect(rGray64.colors.length, greaterThanOrEqualTo(60));
+
+        // Guard 2: Ultra-narrow dark gradient never under-populates colors
+        final dark = Uint8List(128 * 128 * 4);
+        for (var y = 0; y < 128; y++) {
+          for (var x = 0; x < 128; x++) {
+            final i = (y * 128 + x) * 4;
+            dark[i] = 10 + (x >> 2);
+            dark[i + 1] = 10 + (y >> 2);
+            dark[i + 2] = 14 + ((x + y) >> 3);
+            dark[i + 3] = 255;
+          }
+        }
+        final rDark = extractPaletteFromRgba(
+          dark,
+          width: 128,
+          height: 128,
+          options: const PaletteOptions(maxColors: 64),
+        );
+        expect(rDark.colors.length, greaterThan(24));
+
+        // Exact-palette fast path must also work in default oklabPca mode
+        final argb = Uint32List.fromList(
+          List.generate(4096, (i) => i.isEven ? 0xFFE63946 : 0xFF1D3557),
+        );
+        final exact = extractPaletteFromArgb(
+          argb,
+          options: const PaletteOptions(maxColors: 8),
+        );
+        expect(exact.info.isExact, isTrue);
+        expect(exact.colors.map((c) => c.argb).toSet(), {
+          0xFFE63946,
+          0xFF1D3557,
+        });
+      },
+    );
 
     test('AlignedPixelBuffer provides 64-byte aligned zero-copy view', () {
       const w = 64, h = 64;
@@ -360,52 +421,141 @@ void main() {
       if (srcPath != null) {
         // Baseline 4:2:0, 4:2:2, 4:4:4, Grayscale, Progressive, Restart markers, Small 96x64, Non-mult-8
         await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y', '-i', srcPath, '${tmpDir.path}/src.ppm',
+          '-y',
+          '-i',
+          srcPath,
+          '${tmpDir.path}/src.ppm',
         ]);
         await Process.run('/opt/homebrew/bin/cjpeg', [
-          '-quality', '85', '-sample', '2x2', '-outfile', '${tmpDir.path}/base_420.jpg', '${tmpDir.path}/src.ppm',
+          '-quality',
+          '85',
+          '-sample',
+          '2x2',
+          '-outfile',
+          '${tmpDir.path}/base_420.jpg',
+          '${tmpDir.path}/src.ppm',
         ]);
         await Process.run('/opt/homebrew/bin/cjpeg', [
-          '-quality', '85', '-sample', '2x1', '-outfile', '${tmpDir.path}/base_422.jpg', '${tmpDir.path}/src.ppm',
+          '-quality',
+          '85',
+          '-sample',
+          '2x1',
+          '-outfile',
+          '${tmpDir.path}/base_422.jpg',
+          '${tmpDir.path}/src.ppm',
         ]);
         await Process.run('/opt/homebrew/bin/cjpeg', [
-          '-quality', '85', '-sample', '1x1', '-outfile', '${tmpDir.path}/base_444.jpg', '${tmpDir.path}/src.ppm',
+          '-quality',
+          '85',
+          '-sample',
+          '1x1',
+          '-outfile',
+          '${tmpDir.path}/base_444.jpg',
+          '${tmpDir.path}/src.ppm',
         ]);
         await Process.run('/opt/homebrew/bin/cjpeg', [
-          '-quality', '85', '-grayscale', '-outfile', '${tmpDir.path}/base_gray.jpg', '${tmpDir.path}/src.ppm',
+          '-quality',
+          '85',
+          '-grayscale',
+          '-outfile',
+          '${tmpDir.path}/base_gray.jpg',
+          '${tmpDir.path}/src.ppm',
         ]);
         await Process.run('/opt/homebrew/bin/cjpeg', [
-          '-quality', '85', '-progressive', '-outfile', '${tmpDir.path}/prog_420.jpg', '${tmpDir.path}/src.ppm',
+          '-quality',
+          '85',
+          '-progressive',
+          '-outfile',
+          '${tmpDir.path}/prog_420.jpg',
+          '${tmpDir.path}/src.ppm',
         ]);
         await Process.run('/opt/homebrew/bin/cjpeg', [
-          '-quality', '85', '-restart', '4', '-outfile', '${tmpDir.path}/restart_420.jpg', '${tmpDir.path}/src.ppm',
+          '-quality',
+          '85',
+          '-restart',
+          '4',
+          '-outfile',
+          '${tmpDir.path}/restart_420.jpg',
+          '${tmpDir.path}/src.ppm',
         ]);
         await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y', '-i', srcPath, '-vf', 'scale=96:64', '${tmpDir.path}/small_96x64.jpg',
+          '-y',
+          '-i',
+          srcPath,
+          '-vf',
+          'scale=96:64',
+          '${tmpDir.path}/small_96x64.jpg',
         ]);
         await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y', '-i', srcPath, '-vf', 'scale=333:217', '${tmpDir.path}/odd_333x217.jpg',
+          '-y',
+          '-i',
+          srcPath,
+          '-vf',
+          'scale=333:217',
+          '${tmpDir.path}/odd_333x217.jpg',
         ]);
         // PNG variants: RGB8, RGBA8, Indexed (PLTE), Grayscale, Interlaced Adam7, 16-bit RGB
         await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y', '-i', srcPath, '-vf', 'scale=320:180', '-pix_fmt', 'rgb24', '${tmpDir.path}/rgb8.png',
+          '-y',
+          '-i',
+          srcPath,
+          '-vf',
+          'scale=320:180',
+          '-pix_fmt',
+          'rgb24',
+          '${tmpDir.path}/rgb8.png',
         ]);
         await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y', '-i', srcPath, '-vf', 'scale=320:180', '-pix_fmt', 'rgba', '${tmpDir.path}/rgba8.png',
+          '-y',
+          '-i',
+          srcPath,
+          '-vf',
+          'scale=320:180',
+          '-pix_fmt',
+          'rgba',
+          '${tmpDir.path}/rgba8.png',
         ]);
         await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y', '-i', srcPath, '-vf', 'scale=320:180', '-pix_fmt', 'gray', '${tmpDir.path}/gray8.png',
+          '-y',
+          '-i',
+          srcPath,
+          '-vf',
+          'scale=320:180',
+          '-pix_fmt',
+          'gray',
+          '${tmpDir.path}/gray8.png',
         ]);
         await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y', '-i', srcPath, '-vf', 'scale=320:180', '-pix_fmt', 'rgb48be', '${tmpDir.path}/rgb16.png',
+          '-y',
+          '-i',
+          srcPath,
+          '-vf',
+          'scale=320:180',
+          '-pix_fmt',
+          'rgb48be',
+          '${tmpDir.path}/rgb16.png',
         ]);
         await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y', '-i', srcPath, '-vf', 'scale=320:180,split[a][b];[a]palettegen[p];[b][p]paletteuse',
+          '-y',
+          '-i',
+          srcPath,
+          '-vf',
+          'scale=320:180,split[a][b];[a]palettegen[p];[b][p]paletteuse',
           '${tmpDir.path}/indexed.png',
         ]);
         await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y', '-i', srcPath, '-vf', 'scale=320:180', '-pix_fmt', 'rgba',
-          '-pred', 'mixed', '-flags', '+ildct', '${tmpDir.path}/rgba_mixed.png',
+          '-y',
+          '-i',
+          srcPath,
+          '-vf',
+          'scale=320:180',
+          '-pix_fmt',
+          'rgba',
+          '-pred',
+          'mixed',
+          '-flags',
+          '+ildct',
+          '${tmpDir.path}/rgba_mixed.png',
         ]);
       }
     });
@@ -416,141 +566,196 @@ void main() {
       }
     });
 
-    test('decodes Baseline 4:2:0, 4:2:2, 4:4:4, Progressive, Restart, and Grayscale JPEGs', () {
-      final base420 = File('${tmpDir.path}/base_420.jpg');
-      if (!base420.existsSync()) return;
+    test(
+      'decodes Baseline 4:2:0, 4:2:2, 4:4:4, Progressive, Restart, and Grayscale JPEGs',
+      () {
+        final base420 = File('${tmpDir.path}/base_420.jpg');
+        if (!base420.existsSync()) return;
 
-      final r420 = extractPaletteFromBytes(base420.readAsBytesSync());
-      final r420Full = extractPaletteFromBytes(
-        base420.readAsBytesSync(),
-        options: const PaletteOptions(forceFullJpegDecode: true),
-      );
-      final r422 = extractPaletteFromBytes(File('${tmpDir.path}/base_422.jpg').readAsBytesSync());
-      final r444 = extractPaletteFromBytes(File('${tmpDir.path}/base_444.jpg').readAsBytesSync());
-      final rProg = extractPaletteFromBytes(File('${tmpDir.path}/prog_420.jpg').readAsBytesSync());
-      final rRst = extractPaletteFromBytes(File('${tmpDir.path}/restart_420.jpg').readAsBytesSync());
-      final rGray = extractPaletteFromBytes(File('${tmpDir.path}/base_gray.jpg').readAsBytesSync());
-      final rSmall = extractPaletteFromBytes(File('${tmpDir.path}/small_96x64.jpg').readAsBytesSync());
-      final rOdd = extractPaletteFromBytes(File('${tmpDir.path}/odd_333x217.jpg').readAsBytesSync());
+        final r420 = extractPaletteFromBytes(base420.readAsBytesSync());
+        final r420Full = extractPaletteFromBytes(
+          base420.readAsBytesSync(),
+          options: const PaletteOptions(forceFullJpegDecode: true),
+        );
+        final r422 = extractPaletteFromBytes(
+          File('${tmpDir.path}/base_422.jpg').readAsBytesSync(),
+        );
+        final r444 = extractPaletteFromBytes(
+          File('${tmpDir.path}/base_444.jpg').readAsBytesSync(),
+        );
+        final rProg = extractPaletteFromBytes(
+          File('${tmpDir.path}/prog_420.jpg').readAsBytesSync(),
+        );
+        final rRst = extractPaletteFromBytes(
+          File('${tmpDir.path}/restart_420.jpg').readAsBytesSync(),
+        );
+        final rGray = extractPaletteFromBytes(
+          File('${tmpDir.path}/base_gray.jpg').readAsBytesSync(),
+        );
+        final rSmall = extractPaletteFromBytes(
+          File('${tmpDir.path}/small_96x64.jpg').readAsBytesSync(),
+        );
+        final rOdd = extractPaletteFromBytes(
+          File('${tmpDir.path}/odd_333x217.jpg').readAsBytesSync(),
+        );
 
-      expect(r420.info.format, PaletteDecodeFormat.jpegDcOnly);
-      expect(r420Full.info.format, PaletteDecodeFormat.jpegFullIdct);
-      expect(rSmall.info.format, PaletteDecodeFormat.jpegFullIdct);
-      expect(rProg.info.format, PaletteDecodeFormat.jpegDcOnly);
-      expect(rGray.info.isGrayscale, isTrue);
-      expect(rOdd.info.width, 333);
-      expect(rOdd.info.height, 217);
+        expect(r420.info.format, PaletteDecodeFormat.jpegDcOnly);
+        expect(r420Full.info.format, PaletteDecodeFormat.jpegFullIdct);
+        expect(rSmall.info.format, PaletteDecodeFormat.jpegFullIdct);
+        expect(rProg.info.format, PaletteDecodeFormat.jpegDcOnly);
+        expect(rGray.info.isGrayscale, isTrue);
+        expect(rOdd.info.width, 333);
+        expect(rOdd.info.height, 217);
 
-      // Progressive JPEG (with Al==0 exact DC) must match Baseline 4:2:0 closely,
-      // and all variants must agree in population-weighted palette distance!
-      expect(_paletteDistance(r420, r420Full), lessThan(8.0));
-      expect(_paletteDistance(r420, rProg), lessThan(3.0));
-      expect(_paletteDistance(r420, rRst), lessThan(1.0));
-      expect(_paletteDistance(r420, r422), lessThan(6.0));
-      expect(_paletteDistance(r420, r444), lessThan(6.0));
-    });
+        // Progressive JPEG (with Al==0 exact DC) must match Baseline 4:2:0 closely,
+        // and all variants must agree in population-weighted palette distance!
+        expect(_paletteDistance(r420, r420Full), lessThan(8.0));
+        expect(_paletteDistance(r420, rProg), lessThan(3.0));
+        expect(_paletteDistance(r420, rRst), lessThan(1.0));
+        expect(_paletteDistance(r420, r422), lessThan(6.0));
+        expect(_paletteDistance(r420, r444), lessThan(6.0));
+      },
+    );
 
-    test('decodes RGB8, RGBA8, Gray8, RGB16, and Indexed PLTE PNGs via streaming zero-framebuffer path', () {
-      final rgb8 = File('${tmpDir.path}/rgb8.png');
-      if (!rgb8.existsSync()) return;
+    test(
+      'decodes RGB8, RGBA8, Gray8, RGB16, and Indexed PLTE PNGs via streaming zero-framebuffer path',
+      () {
+        final rgb8 = File('${tmpDir.path}/rgb8.png');
+        if (!rgb8.existsSync()) return;
 
-      final rRgb8 = extractPaletteFromBytes(rgb8.readAsBytesSync());
-      final rRgba8 = extractPaletteFromBytes(File('${tmpDir.path}/rgba8.png').readAsBytesSync());
-      final rGray8 = extractPaletteFromBytes(File('${tmpDir.path}/gray8.png').readAsBytesSync());
-      final rRgb16 = extractPaletteFromBytes(File('${tmpDir.path}/rgb16.png').readAsBytesSync());
-      final rIndexed = extractPaletteFromBytes(File('${tmpDir.path}/indexed.png').readAsBytesSync());
+        final rRgb8 = extractPaletteFromBytes(rgb8.readAsBytesSync());
+        final rRgba8 = extractPaletteFromBytes(
+          File('${tmpDir.path}/rgba8.png').readAsBytesSync(),
+        );
+        final rGray8 = extractPaletteFromBytes(
+          File('${tmpDir.path}/gray8.png').readAsBytesSync(),
+        );
+        final rRgb16 = extractPaletteFromBytes(
+          File('${tmpDir.path}/rgb16.png').readAsBytesSync(),
+        );
+        final rIndexed = extractPaletteFromBytes(
+          File('${tmpDir.path}/indexed.png').readAsBytesSync(),
+        );
 
-      expect(rRgb8.info.format, PaletteDecodeFormat.pngStreaming);
-      expect(rRgba8.info.format, PaletteDecodeFormat.pngStreaming);
-      expect(rIndexed.info.format, PaletteDecodeFormat.pngIndexed);
-      expect(rGray8.info.isGrayscale, isTrue);
+        expect(rRgb8.info.format, PaletteDecodeFormat.pngStreaming);
+        expect(rRgba8.info.format, PaletteDecodeFormat.pngStreaming);
+        expect(rIndexed.info.format, PaletteDecodeFormat.pngIndexed);
+        expect(rGray8.info.isGrayscale, isTrue);
 
-      // RGB8, RGBA8, RGB16, and Indexed PLTE must produce closely matching palettes
-      expect(rRgba8.colors, equals(rRgb8.colors));
-      expect(_paletteDistance(rRgb8, rRgb16), lessThan(5.0));
-      expect(_paletteDistance(rRgb8, rIndexed), lessThan(8.0));
-    });
+        // RGB8, RGBA8, RGB16, and Indexed PLTE must produce closely matching palettes
+        expect(rRgba8.colors, equals(rRgb8.colors));
+        expect(_paletteDistance(rRgb8, rRgb16), lessThan(5.0));
+        expect(_paletteDistance(rRgb8, rIndexed), lessThan(8.0));
+      },
+    );
 
-    test('Flutter FastPalette API: fromBytes, fromFile, fromImageProvider, swatches & ColorScheme', () async {
-      final base420 = File('${tmpDir.path}/base_420.jpg');
-      if (!base420.existsSync()) return;
-      final bytes = base420.readAsBytesSync();
+    test(
+      'Flutter FastPalette API: fromBytes, fromFile, fromImageProvider, swatches & ColorScheme',
+      () async {
+        final base420 = File('${tmpDir.path}/base_420.jpg');
+        if (!base420.existsSync()) return;
+        final bytes = base420.readAsBytesSync();
 
-      final fromBytes = await FastPalette.fromBytes(bytes);
-      final fromFile = await FastPalette.fromFile(base420);
-      final fromMemProvider = await FastPalette.fromImageProvider(MemoryImage(bytes));
-      final fromFileProvider = await FastPalette.fromImageProvider(FileImage(base420));
+        final fromBytes = await FastPalette.fromBytes(bytes);
+        final fromFile = await FastPalette.fromFile(base420);
+        final fromMemProvider = await FastPalette.fromImageProvider(
+          MemoryImage(bytes),
+        );
+        final fromFileProvider = await FastPalette.fromImageProvider(
+          FileImage(base420),
+        );
 
-      expect(fromFile.colors, equals(fromBytes.colors));
-      expect(fromMemProvider.colors, equals(fromBytes.colors));
-      expect(fromFileProvider.colors, equals(fromBytes.colors));
+        expect(fromFile.colors, equals(fromBytes.colors));
+        expect(fromMemProvider.colors, equals(fromBytes.colors));
+        expect(fromFileProvider.colors, equals(fromBytes.colors));
 
-      final scheme = fromBytes.toColorScheme(brightness: Brightness.dark);
-      expect(scheme.brightness, Brightness.dark);
-      expect(fromBytes.dominant!.color, Color(fromBytes.dominant!.argb));
+        final scheme = fromBytes.toColorScheme(brightness: Brightness.dark);
+        expect(scheme.brightness, Brightness.dark);
+        expect(fromBytes.dominant!.color, Color(fromBytes.dominant!.argb));
 
-      // Verify WCAG contrast helpers meet >= 4.5:1 for body text
-      for (final c in fromBytes.colors) {
-        expect(contrastRatio(c.argb, c.bodyTextArgb), greaterThanOrEqualTo(4.5));
-      }
-    });
+        // Verify WCAG contrast helpers meet >= 4.5:1 for body text
+        for (final c in fromBytes.colors) {
+          expect(
+            contrastRatio(c.argb, c.bodyTextArgb),
+            greaterThanOrEqualTo(4.5),
+          );
+        }
+      },
+    );
 
-    test('concurrent multi-isolate extraction is thread-safe and deterministic', () async {
-      final base420 = File('${tmpDir.path}/base_420.jpg');
-      if (!base420.existsSync()) return;
-      final bytes = base420.readAsBytesSync();
+    test(
+      'concurrent multi-isolate extraction is thread-safe and deterministic',
+      () async {
+        final base420 = File('${tmpDir.path}/base_420.jpg');
+        if (!base420.existsSync()) return;
+        final bytes = base420.readAsBytesSync();
 
-      final futures = List.generate(
-        16,
-        (_) => extractPaletteFromBytesAsync(bytes),
-      );
-      final results = await Future.wait(futures);
-      for (final r in results) {
-        expect(r.colors, equals(results.first.colors));
-      }
-    });
+        final futures = List.generate(
+          16,
+          (_) => extractPaletteFromBytesAsync(bytes),
+        );
+        final results = await Future.wait(futures);
+        for (final r in results) {
+          expect(r.colors, equals(results.first.colors));
+        }
+      },
+    );
 
-    test('handles malformed, truncated, and unsupported inputs safely without crashing', () {
-      // Unsupported format (WebP header)
-      final webpHeader = Uint8List.fromList([
-        0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
-      ]);
-      expect(
-        () => extractPaletteFromBytes(webpHeader),
-        throwsA(isA<UnsupportedImageFormatException>()),
-      );
+    test(
+      'handles malformed, truncated, and unsupported inputs safely without crashing',
+      () {
+        // Unsupported format (WebP header)
+        final webpHeader = Uint8List.fromList([
+          0x52,
+          0x49,
+          0x46,
+          0x46,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x57,
+          0x45,
+          0x42,
+          0x50,
+        ]);
+        expect(
+          () => extractPaletteFromBytes(webpHeader),
+          throwsA(isA<UnsupportedImageFormatException>()),
+        );
 
-      // Truncated JPEGs of various lengths
-      final base420 = File('${tmpDir.path}/base_420.jpg');
-      if (base420.existsSync()) {
-        final full = base420.readAsBytesSync();
-        for (final cut in [2, 4, 10, 50, 200, 1000]) {
-          final slice = full.sublist(0, math.min(cut, full.length));
-          try {
-            extractPaletteFromBytes(slice);
-          } on StateError {
-            // Expected for truncated JPEG
-          } on ArgumentError {
-            // Expected for tiny slice
+        // Truncated JPEGs of various lengths
+        final base420 = File('${tmpDir.path}/base_420.jpg');
+        if (base420.existsSync()) {
+          final full = base420.readAsBytesSync();
+          for (final cut in [2, 4, 10, 50, 200, 1000]) {
+            final slice = full.sublist(0, math.min(cut, full.length));
+            try {
+              extractPaletteFromBytes(slice);
+            } on StateError {
+              // Expected for truncated JPEG
+            } on ArgumentError {
+              // Expected for tiny slice
+            }
           }
         }
-      }
 
-      // Truncated PNGs
-      final rgb8 = File('${tmpDir.path}/rgb8.png');
-      if (rgb8.existsSync()) {
-        final full = rgb8.readAsBytesSync();
-        for (final cut in [8, 16, 33, 60, 200]) {
-          final slice = full.sublist(0, math.min(cut, full.length));
-          try {
-            extractPaletteFromBytes(slice);
-          } on StateError {
-            // Expected
-          } on UnsupportedImageFormatException {
-            // Expected if < 33 bytes
+        // Truncated PNGs
+        final rgb8 = File('${tmpDir.path}/rgb8.png');
+        if (rgb8.existsSync()) {
+          final full = rgb8.readAsBytesSync();
+          for (final cut in [8, 16, 33, 60, 200]) {
+            final slice = full.sublist(0, math.min(cut, full.length));
+            try {
+              extractPaletteFromBytes(slice);
+            } on StateError {
+              // Expected
+            } on UnsupportedImageFormatException {
+              // Expected if < 33 bytes
+            }
           }
         }
-      }
-    });
+      },
+    );
   });
 }

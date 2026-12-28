@@ -29,10 +29,7 @@ PaletteResult _parseResult(
     );
   }
   if (status == native.fpErrNoPixels) {
-    return buildPaletteResult(
-      const [],
-      _parseInfo(outInfoBytes),
-    );
+    return buildPaletteResult(const [], _parseInfo(outInfoBytes));
   }
   if (status != native.fpOk) {
     throw _errorFromCode(status);
@@ -93,7 +90,9 @@ PaletteImageInfo _parseInfo(Uint8List bytes) {
 
 Error _errorFromCode(int code) {
   return switch (code) {
-    native.fpErrInvalidArgs => ArgumentError('Invalid arguments passed to fast_palette.'),
+    native.fpErrInvalidArgs => ArgumentError(
+      'Invalid arguments passed to fast_palette.',
+    ),
     native.fpErrCorruptData => StateError('Corrupt or truncated image data.'),
     native.fpErrAlloc => StateError('Native memory allocation failed.'),
     _ => StateError('Native fast_palette error code $code.'),
@@ -172,10 +171,7 @@ PaletteResult quantizeRgbBackend(
   return _parseResult(status, outColors, outCount, outInfo);
 }
 
-PaletteResult quantizeArgbBackend(
-  Uint32List argb,
-  PaletteOptions options,
-) {
+PaletteResult quantizeArgbBackend(Uint32List argb, PaletteOptions options) {
   final outColors = Uint8List(options.maxColors * native.fpColorStrideBytes);
   final outCount = Uint32List(1);
   final outInfo = Uint8List(native.fpImageInfoBytes);

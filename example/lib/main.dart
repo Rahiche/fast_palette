@@ -35,7 +35,9 @@ class _FastPaletteExampleAppState extends State<FastPaletteExampleApp> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = _result?.toColorScheme() ?? ColorScheme.fromSeed(seedColor: Colors.blue);
+    final scheme =
+        _result?.toColorScheme() ??
+        ColorScheme.fromSeed(seedColor: Colors.blue);
     return MaterialApp(
       theme: ThemeData(colorScheme: scheme, useMaterial3: true),
       home: Scaffold(
@@ -47,18 +49,16 @@ class _FastPaletteExampleAppState extends State<FastPaletteExampleApp> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text('Native FFI: $isUsingNativeBackend'),
-                    Text('Extracted ${_result!.colors.length} colors in ${_elapsedMs!.toStringAsFixed(2)} ms'),
+                    Text(
+                      'Extracted ${_result!.colors.length} colors in ${_elapsedMs!.toStringAsFixed(2)} ms',
+                    ),
                     const SizedBox(height: 12),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: [
                         for (final c in _result!.colors.take(8))
-                          Container(
-                            width: 40,
-                            height: 40,
-                            color: c.color,
-                          ),
+                          Container(width: 40, height: 40, color: c.color),
                       ],
                     ),
                   ],
