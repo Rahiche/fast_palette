@@ -87,6 +87,76 @@ int _oklabToArgb(double L, double a, double b) {
       _linearToSrgb8(bl);
 }
 
+const double _din99Cos = 0.6427876096865393; // cos(50 deg)
+const double _din99Sin = 0.7660444431189780; // sin(50 deg)
+const double _din99Xnw = 1.12 * 95.047 - 0.12 * 108.883;
+const double _cieEps = 216.0 / 24389.0;
+const double _cieSlope = 841.0 / 108.0;
+
+(double, double, double) _srgbToDin99d(
+  double rSrgb,
+  double gSrgb,
+  double bSrgb,
+) {
+  final lr = _srgbFToLinear(rSrgb);
+  final lg = _srgbFToLinear(gSrgb);
+  final lb = _srgbFToLinear(bSrgb);
+  final x = (0.4124564 * lr + 0.3575761 * lg + 0.1804375 * lb) * 100.0;
+  final y = (0.2126729 * lr + 0.7151522 * lg + 0.0721750 * lb) * 100.0;
+  final z = (0.0193339 * lr + 0.1191920 * lg + 0.9503041 * lb) * 100.0;
+
+  final xp = (1.12 * x - 0.12 * z) / _din99Xnw;
+  final yp = y / 100.0;
+  final zp = z / 108.883;
+  final fx = xp > _cieEps ? _cbrt(xp) : (_cieSlope * xp + 16.0 / 116.0);
+  final fy = yp > _cieEps ? _cbrt(yp) : (_cieSlope * yp + 16.0 / 116.0);
+  final fz = zp > _cieEps ? _cbrt(zp) : (_cieSlope * zp + 16.0 / 116.0);
+
+  final ls = 116.0 * fy - 16.0;
+  final as = 500.0 * (fx - fy);
+  final bs = 200.0 * (fy - fz);
+
+  final l99 = 325.22 * math.log(1.0 + 0.0036 * ls);
+  final e = as * _din99Cos + bs * _din99Sin;
+  final f = 1.14 * (bs * _din99Cos - as * _din99Sin);
+  final g = math.sqrt(e * e + f * f);
+  final sc = g > 1e-10 ? (22.5 * math.log(1.0 + 0.06 * g) / g) : (22.5 * 0.06);
+  return (l99, e * sc, f * sc);
+}
+
+int _din99dToArgb(double l99, double a99, double b99) {
+  final ls = (math.exp(l99 / 325.22) - 1.0) / 0.0036;
+  final c99 = math.sqrt(a99 * a99 + b99 * b99);
+  final sc = c99 > 1e-10
+      ? ((math.exp(c99 / 22.5) - 1.0) / (0.06 * c99))
+      : (1.0 / (22.5 * 0.06));
+  final e = a99 * sc;
+  final f = (b99 * sc) / 1.14;
+  final as = e * _din99Cos - f * _din99Sin;
+  final bs = e * _din99Sin + f * _din99Cos;
+
+  final fy = (ls + 16.0) / 116.0;
+  final fx = fy + as / 500.0;
+  final fz = fy - bs / 200.0;
+  final x3 = fx * fx * fx;
+  final y3 = fy * fy * fy;
+  final z3 = fz * fz * fz;
+
+  final xp =
+      _din99Xnw * (x3 > _cieEps ? x3 : ((fx - 16.0 / 116.0) / _cieSlope));
+  final y = 100.0 * (y3 > _cieEps ? y3 : ((fy - 16.0 / 116.0) / _cieSlope));
+  final z = 108.883 * (z3 > _cieEps ? z3 : ((fz - 16.0 / 116.0) / _cieSlope));
+  final x = (xp + 0.12 * z) / 1.12;
+
+  final ix = x / 100.0;
+  final iy = y / 100.0;
+  final iz = z / 100.0;
+  return 0xFF000000 |
+      (_linearToSrgb8(3.2404542 * ix - 1.5371385 * iy - 0.4985314 * iz) << 16) |
+      (_linearToSrgb8(-0.9692660 * ix + 1.8760108 * iy + 0.0415560 * iz) << 8) |
+      _linearToSrgb8(0.0556434 * ix - 0.2040259 * iy + 1.0572252 * iz);
+}
+
 int _histIdx(int r, int g, int b) => (r * 33 + g) * 33 + b;
 
 class _PureHist {
@@ -250,7 +320,7 @@ PaletteResult _quantizeHistPure(
     );
   }
 
-  // Default L1-Oklab-PCA mode (with automatic high-K grayscale & narrow-gamut fallback to 5-bit Wu)
+  // Default L1-PCA mode (DIN99d by default, with automatic high-K grayscale & narrow-gamut fallback to 5-bit Wu)
   if (options.mode == PaletteMode.oklabPca &&
       !options.wuOnly &&
       !(h.chromaDiff == 0 && maxColors > 16)) {
@@ -260,6 +330,7 @@ PaletteResult _quantizeHistPure(
       height,
       maxColors,
       options.wuOnly,
+      options.colorSpace == PaletteColorSpace.din99d,
     );
     if (pcaRes != null) return pcaRes;
   }
@@ -673,6 +744,7 @@ PaletteResult? _quantizeOklabPcaPure(
   int height,
   int maxColors,
   bool skipPolish,
+  bool useDin99d,
 ) {
   final w4 = Uint32List(4096);
   final r4 = Uint32List(4096);
@@ -713,7 +785,9 @@ PaletteResult? _quantizeOklabPcaPure(
     final wt = w4[i];
     if (wt == 0) continue;
     final inv = 1.0 / wt;
-    final (L, a, ob) = _srgbToOklab(r4[i] * inv, g4[i] * inv, b4[i] * inv);
+    final (L, a, ob) = useDin99d
+        ? _srgbToDin99d(r4[i] * inv, g4[i] * inv, b4[i] * inv)
+        : _srgbToOklab(r4[i] * inv, g4[i] * inv, b4[i] * inv);
     pL[cur] = L;
     pa[cur] = a;
     pb[cur] = ob;
@@ -734,6 +808,7 @@ PaletteResult? _quantizeOklabPcaPure(
       m,
       h.chromaDiff == 0,
       0,
+      useDin99d: useDin99d,
     );
   }
 
@@ -876,7 +951,8 @@ PaletteResult? _quantizeOklabPcaPure(
       sumb[bestK] += b * w;
       pop[bestK] += w;
     }
-    final alpha = (it + 1 < polish) ? 1.4 : 1.0;
+    final alpha = (it + 1 < polish) ? 1.25 : 1.0;
+    final maxL = useDin99d ? 105.0 : 1.0;
     for (var j = 0; j < k; j++) {
       if (pop[j] == 0) {
         cL[j] = ca[j] = cb[j] = 1e10;
@@ -884,9 +960,15 @@ PaletteResult? _quantizeOklabPcaPure(
       }
       final inv = 1.0 / pop[j];
       final mL = sumL[j] * inv, ma = suma[j] * inv, mb = sumb[j] * inv;
-      cL[j] = (cL[j] + alpha * (mL - cL[j])).clamp(0.0, 1.0);
-      ca[j] = ca[j] + alpha * (ma - ca[j]);
-      cb[j] = cb[j] + alpha * (mb - cb[j]);
+      if (alpha > 1.0) {
+        cL[j] = (cL[j] + alpha * (mL - cL[j])).clamp(0.0, maxL);
+        ca[j] = ca[j] + alpha * (ma - ca[j]);
+        cb[j] = cb[j] + alpha * (mb - cb[j]);
+      } else {
+        cL[j] = mL;
+        ca[j] = ma;
+        cb[j] = mb;
+      }
     }
   }
 
@@ -902,6 +984,7 @@ PaletteResult? _quantizeOklabPcaPure(
     m,
     h.chromaDiff == 0,
     polish,
+    useDin99d: useDin99d,
   );
 }
 
@@ -916,13 +999,16 @@ PaletteResult _emitPure(
   int sampledPixels,
   int uniqueBins,
   bool isGrayscale,
-  int iters,
-) {
+  int iters, {
+  bool useDin99d = false,
+}) {
   final merged = <int, int>{};
   var totalPop = 0;
   for (var i = 0; i < k; i++) {
     if (pop[i] == 0) continue;
-    final argb = _oklabToArgb(cL[i], ca[i], cb[i]);
+    final argb = useDin99d
+        ? _din99dToArgb(cL[i], ca[i], cb[i])
+        : _oklabToArgb(cL[i], ca[i], cb[i]);
     merged[argb] = (merged[argb] ?? 0) + pop[i];
     totalPop += pop[i];
   }
@@ -1068,4 +1154,220 @@ PaletteResult quantizeEncodedBackend(
   throw const UnsupportedImageFormatException(
     'Compressed-domain native decoding is unavailable on Web; use Flutter image codec fallback.',
   );
+}
+
+void shutdownJpegPoolBackend() {}
+
+/// Pure-Dart / Web fallback for real-time 32-zone planar `NV12` → Oklab
+/// ambient video halo extraction with automatic 2.39:1 cinema letterbox detection.
+class AmbiL1Extractor {
+  final AmbiColorSpace colorSpace;
+  final AmbiMode mode;
+  bool _disposed = false;
+
+  AmbiL1Extractor({
+    this.colorSpace = AmbiColorSpace.bt709,
+    this.mode = AmbiMode.fast128K,
+  });
+
+  bool get isDisposed => _disposed;
+
+  static AmbiCrop detectCropNv12(
+    Uint8List nv12, {
+    required int width,
+    required int height,
+  }) {
+    final ySize = width * height;
+    if (width < 48 ||
+        height < 48 ||
+        (width & 1) != 0 ||
+        (height & 1) != 0 ||
+        nv12.length < ySize + (ySize >> 1)) {
+      throw ArgumentError('Invalid NV12 frame dimensions.');
+    }
+
+    bool rowIsBlack(int py) {
+      final row = py * width;
+      final step = math.max(1, width ~/ 16);
+      var lo = 255;
+      var hi = 0;
+      for (var i = 0, x = step >> 1; i < 16 && x < width; i++, x += step) {
+        final v = nv12[row + x];
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+      return hi <= 24 && (hi - lo) <= 8;
+    }
+
+    bool colIsBlack(int px) {
+      final step = math.max(1, height ~/ 16);
+      var lo = 255;
+      var hi = 0;
+      for (var i = 0, y = step >> 1; i < 16 && y < height; i++, y += step) {
+        final v = nv12[y * width + px];
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+      return hi <= 24 && (hi - lo) <= 8;
+    }
+
+    var outTop = 0;
+    var outBot = 0;
+    var outLeft = 0;
+    var outRight = 0;
+
+    final maxTb = height >> 2;
+    var topBar = 0;
+    while (topBar < maxTb && rowIsBlack(topBar)) {
+      topBar += 4;
+    }
+    var botBar = 0;
+    while (botBar < maxTb && rowIsBlack(height - 1 - botBar)) {
+      botBar += 4;
+    }
+    final tolTb = math.max(8, height ~/ 20);
+    if (topBar >= 16 && botBar >= 16 && (topBar - botBar).abs() <= tolTb) {
+      if (!rowIsBlack(height >> 1)) {
+        final t = topBar > 2 ? ((topBar + 2) & ~1) : topBar;
+        final b = botBar > 2 ? ((botBar + 2) & ~1) : botBar;
+        if (t + b + 48 <= height) {
+          outTop = t;
+          outBot = b;
+        }
+      }
+    }
+
+    final maxLr = width >> 2;
+    var leftBar = 0;
+    while (leftBar < maxLr && colIsBlack(leftBar)) {
+      leftBar += 4;
+    }
+    var rightBar = 0;
+    while (rightBar < maxLr && colIsBlack(width - 1 - rightBar)) {
+      rightBar += 4;
+    }
+    final tolLr = math.max(8, width ~/ 20);
+    if (leftBar >= 16 &&
+        rightBar >= 16 &&
+        (leftBar - rightBar).abs() <= tolLr) {
+      if (!colIsBlack(width >> 1)) {
+        final l = (leftBar + 2) & ~1;
+        final r = (rightBar + 2) & ~1;
+        if (l + r + 48 <= width) {
+          outLeft = l;
+          outRight = r;
+        }
+      }
+    }
+    return AmbiCrop(
+      top: outTop,
+      bottom: outBot,
+      left: outLeft,
+      right: outRight,
+    );
+  }
+
+  List<AmbiZone> extractNv12(
+    Uint8List nv12, {
+    required int width,
+    required int height,
+    int stride = 4,
+    AmbiCrop? crop,
+    bool autoCrop = false,
+  }) {
+    if (_disposed) {
+      throw StateError('AmbiL1Extractor has already been disposed.');
+    }
+    final ySize = width * height;
+    if (width < 24 || height < 24 || nv12.length < ySize + (ySize >> 1)) {
+      throw ArgumentError('Invalid NV12 frame dimensions.');
+    }
+    final st = stride <= 0 ? 4 : stride;
+    final activeCrop =
+        crop ??
+        (autoCrop
+            ? detectCropNv12(nv12, width: width, height: height)
+            : const AmbiCrop());
+    var ct = activeCrop.top;
+    var cb = activeCrop.bottom;
+    var cl = activeCrop.left;
+    var cr = activeCrop.right;
+    if (ct + cb + 24 > height || cl + cr + 24 > width) {
+      ct = cb = cl = cr = 0;
+    }
+    final aw = width - cl - cr;
+    final ah = height - ct - cb;
+    final sx = math.max(1, aw ~/ 12);
+    final sy = math.max(1, ah ~/ 12);
+    final midY0 = ct + sy;
+    final midH = math.max(1, ah - 2 * sy);
+    final is709 = colorSpace == AmbiColorSpace.bt709;
+
+    AmbiZone accumRect(int x0, int x1, int y0, int y1) {
+      var sL = 0.0, sa = 0.0, sb = 0.0;
+      var cnt = 0;
+      for (var y = y0; y < y1; y += st) {
+        final yRow = y * width;
+        final uvRow = ySize + (y >> 1) * width;
+        for (var x = x0; x < x1; x += st) {
+          final yy = (nv12[yRow + x] - 16).toDouble();
+          final u = (nv12[uvRow + (x & ~1)] - 128).toDouble();
+          final v = (nv12[uvRow + (x & ~1) + 1] - 128).toDouble();
+          final double r, g, b;
+          if (is709) {
+            r = (1.164383 * yy + 1.792741 * v).clamp(0.0, 255.0);
+            g = (1.164383 * yy - 0.213249 * u - 0.532909 * v).clamp(0.0, 255.0);
+            b = (1.164383 * yy + 2.112402 * u).clamp(0.0, 255.0);
+          } else {
+            r = (1.164383 * yy + 1.596027 * v).clamp(0.0, 255.0);
+            g = (1.164383 * yy - 0.391762 * u - 0.812968 * v).clamp(0.0, 255.0);
+            b = (1.164383 * yy + 2.017232 * u).clamp(0.0, 255.0);
+          }
+          final (L, a, ob) = _srgbToOklab(r, g, b);
+          sL += L;
+          sa += a;
+          sb += b;
+          cnt++;
+        }
+      }
+      if (cnt == 0) {
+        return const AmbiZone(
+          argb: 0xFF000000,
+          oklabL: 0,
+          oklabA: 0,
+          oklabB: 0,
+        );
+      }
+      final inv = 1.0 / cnt;
+      final mL = sL * inv, ma = sa * inv, mb = sb * inv;
+      return AmbiZone(
+        argb: _oklabToArgb(mL, ma, mb),
+        oklabL: mL,
+        oklabA: ma,
+        oklabB: mb,
+      );
+    }
+
+    final zones = List<AmbiZone>.filled(
+      ambiZoneCount,
+      const AmbiZone(argb: 0xFF000000, oklabL: 0, oklabA: 0, oklabB: 0),
+    );
+    for (var z = 0; z < 10; z++) {
+      final x0 = cl + (z * aw) ~/ 10;
+      final x1 = cl + ((z + 1) * aw) ~/ 10;
+      zones[z] = accumRect(x0, x1, ct, ct + sy);
+      zones[10 + z] = accumRect(x0, x1, ct + ah - sy, ct + ah);
+    }
+    for (var z = 0; z < 6; z++) {
+      final y0 = midY0 + (z * midH) ~/ 6;
+      final y1 = midY0 + ((z + 1) * midH) ~/ 6;
+      zones[20 + z] = accumRect(cl, cl + sx, y0, y1);
+      zones[26 + z] = accumRect(cl + aw - sx, cl + aw, y0, y1);
+    }
+    return List<AmbiZone>.unmodifiable(zones);
+  }
+
+  void dispose() {
+    _disposed = true;
+  }
 }

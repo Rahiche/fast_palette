@@ -19,6 +19,11 @@ extension PaletteColorFlutter on PaletteColor {
   Color get bodyTextColor => Color(bodyTextArgb);
 }
 
+/// Convenience Flutter `Color` getter for [AmbiZone].
+extension AmbiZoneFlutter on AmbiZone {
+  Color get color => Color(argb);
+}
+
 /// Convenience Flutter `ColorScheme` helpers for [PaletteResult].
 extension PaletteResultFlutter on PaletteResult {
   /// Best Material 3 seed [Color] extracted from the image.

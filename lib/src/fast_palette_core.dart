@@ -10,21 +10,22 @@ export 'aligned_buffer_stub.dart'
     if (dart.library.ffi) 'aligned_buffer_io.dart';
 export 'backend_pure.dart'
     if (dart.library.ffi) 'backend_ffi.dart'
-    show UnsupportedImageFormatException;
+    show AmbiL1Extractor, UnsupportedImageFormatException;
 export 'models.dart';
 export 'scoring.dart' show buildPaletteResult, scoreSeedColors;
 
 /// Whether the runtime is using the native C99 SIMD FFI backend.
 const bool isUsingNativeBackend = backend.isNativeBackend;
 
-/// Extracts a color palette synchronously from compressed JPEG or PNG bytes.
+/// Extracts a color palette synchronously from compressed JPEG, PNG, GIF, or BMP bytes.
 ///
-/// Uses the zero-dependency C99 compressed-domain JPEG DC-only decoder
-/// (skipping IDCT for images >= 256px) or streaming zero-framebuffer PNG decoder,
-/// followed by 5-bit Wu + Oklab TIE-Jancey k-means.
+/// Uses the zero-dependency C99 compressed-domain engine (Direct-L1 64 KiB
+/// `DIN99d`, bit-exact 4-thread `SyncDC-JPEG`, single-pass Progressive `Al <= 1`
+/// early exit, streaming NEON PNG, GIF LZW, and BMP) without allocating a full
+/// framebuffer.
 ///
-/// Throws [UnsupportedImageFormatException] for formats outside JPEG/PNG
-/// (e.g. WebP, AVIF, GIF, HEIC) or on Web where no native decoder exists.
+/// Throws [UnsupportedImageFormatException] for formats outside JPEG/PNG/GIF/BMP
+/// (e.g. WebP, AVIF, HEIC) or on Web where no native decoder exists.
 PaletteResult extractPaletteFromBytes(
   Uint8List encodedBytes, {
   PaletteOptions options = const PaletteOptions(),
@@ -33,7 +34,7 @@ PaletteResult extractPaletteFromBytes(
 }
 
 /// Extracts a color palette asynchronously off the UI thread from compressed
-/// JPEG or PNG bytes.
+/// JPEG, PNG, GIF, or BMP bytes.
 Future<PaletteResult> extractPaletteFromBytesAsync(
   Uint8List encodedBytes, {
   PaletteOptions options = const PaletteOptions(),
@@ -101,4 +102,10 @@ Future<PaletteResult> extractPaletteFromArgbAsync(
   return isolate_runner.runOffMainThread(
     () => backend.quantizeArgbBackend(argb, options),
   );
+}
+
+/// Optionally shuts down the idle-safe native `SyncDC-JPEG` worker thread pool
+/// (which already sleeps at `0%` CPU via `pthread_cond_wait`).
+void shutdownJpegPool() {
+  backend.shutdownJpegPoolBackend();
 }

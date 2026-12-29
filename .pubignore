@@ -3,6 +3,7 @@
 benchmark/
 web_demo/
 doc/assets/
+research_lab/
 build/
 **/build/
 .dart_tool/

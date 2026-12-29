@@ -599,13 +599,31 @@ void main() {
           File('${tmpDir.path}/odd_333x217.jpg').readAsBytesSync(),
         );
 
-        expect(r420.info.format, PaletteDecodeFormat.jpegDcOnly);
+        expect(
+          r420.info.format,
+          anyOf(PaletteDecodeFormat.jpegSyncDc, PaletteDecodeFormat.jpegDcOnly),
+        );
         expect(r420Full.info.format, PaletteDecodeFormat.jpegFullIdct);
         expect(rSmall.info.format, PaletteDecodeFormat.jpegFullIdct);
         expect(rProg.info.format, PaletteDecodeFormat.jpegDcOnly);
         expect(rGray.info.isGrayscale, isTrue);
         expect(rOdd.info.width, 333);
         expect(rOdd.info.height, 217);
+
+        // Bit-exact SyncDC (parallelJpeg: true) must match single-thread T=1 identically
+        final r420T1 = extractPaletteFromBytes(
+          base420.readAsBytesSync(),
+          options: const PaletteOptions(parallelJpeg: false),
+        );
+        expect(r420.colors, equals(r420T1.colors));
+
+        // SparseAC-DC opt-in micro-accent mode must succeed and conserve pixel count
+        final rSparse = extractPaletteFromBytes(
+          base420.readAsBytesSync(),
+          options: const PaletteOptions(sparseAc: true),
+        );
+        expect(rSparse.info.format, PaletteDecodeFormat.jpegSparseAc);
+        expect(rSparse.colors.length, greaterThanOrEqualTo(8));
 
         // Progressive JPEG (with Al==0 exact DC) must match Baseline 4:2:0 closely,
         // and all variants must agree in population-weighted palette distance!
@@ -778,6 +796,160 @@ void main() {
               // Expected if < 33 bytes
             }
           }
+        }
+      },
+    );
+
+    test(
+      'DIN99d is default colorSpace, Oklab option works, and Web fallback matches',
+      () {
+        expect(const PaletteOptions().colorSpace, PaletteColorSpace.din99d);
+        expect(const PaletteOptions().parallelJpeg, isTrue);
+        expect(const PaletteOptions().sparseAc, isFalse);
+
+        const w = 128, h = 128;
+        final rgba = _makeSyntheticRgba(w, h);
+        final dinNative = extractPaletteFromRgba(
+          rgba,
+          width: w,
+          height: h,
+          options: const PaletteOptions(
+            maxColors: 16,
+            colorSpace: PaletteColorSpace.din99d,
+          ),
+        );
+        final dinPure = pure.quantizeRgbaBackend(
+          rgba,
+          w,
+          h,
+          const PaletteOptions(
+            maxColors: 16,
+            colorSpace: PaletteColorSpace.din99d,
+          ),
+        );
+        final okNative = extractPaletteFromRgba(
+          rgba,
+          width: w,
+          height: h,
+          options: const PaletteOptions(
+            maxColors: 16,
+            colorSpace: PaletteColorSpace.oklab,
+          ),
+        );
+        expect(dinNative.colors.length, greaterThanOrEqualTo(12));
+        expect(okNative.colors.length, greaterThanOrEqualTo(12));
+        expect(_paletteDistance(dinNative, dinPure), lessThan(2.5));
+      },
+    );
+
+    test(
+      'AmbiL1Extractor extracts 32 NV12 zones, detects 2.39:1 letterbox, and snaps scene cuts',
+      () {
+        const w = 320, h = 180;
+        const barH = 26;
+        final ySize = w * h;
+        final nv12 = Uint8List(ySize + (ySize >> 1));
+        // Fill active picture with vivid blue-sky (top) / warm amber (bottom), black 2.39:1 bars
+        for (var y = 0; y < h; y++) {
+          final inBar = y < barH || y >= h - barH;
+          final yVal = inBar ? 16 : (y < h ~/ 2 ? 140 : 175);
+          for (var x = 0; x < w; x++) {
+            nv12[y * w + x] = yVal;
+          }
+        }
+        final uvOff = ySize;
+        for (var y = 0; y < h ~/ 2; y++) {
+          final inBar = (y * 2) < barH || (y * 2) >= h - barH;
+          final u = inBar ? 128 : (y < h ~/ 4 ? 190 : 80);
+          final v = inBar ? 128 : (y < h ~/ 4 ? 105 : 185);
+          for (var x = 0; x < w; x += 2) {
+            nv12[uvOff + y * w + x] = u;
+            nv12[uvOff + y * w + x + 1] = v;
+          }
+        }
+
+        final crop = AmbiL1Extractor.detectCropNv12(nv12, width: w, height: h);
+        expect(crop.hasCrop, isTrue);
+        expect(crop.top, inInclusiveRange(barH, barH + 6));
+        expect(crop.bottom, inInclusiveRange(barH, barH + 6));
+        expect(crop.left, 0);
+        expect(crop.right, 0);
+
+        final pureCrop = pure.AmbiL1Extractor.detectCropNv12(
+          nv12,
+          width: w,
+          height: h,
+        );
+        expect(pureCrop.top, crop.top);
+        expect(pureCrop.bottom, crop.bottom);
+
+        // Fade-to-black frame must NOT trigger false letterbox crop
+        final blackNv12 = Uint8List(ySize + (ySize >> 1));
+        blackNv12.fillRange(0, ySize, 16);
+        blackNv12.fillRange(ySize, blackNv12.length, 128);
+        expect(
+          AmbiL1Extractor.detectCropNv12(
+            blackNv12,
+            width: w,
+            height: h,
+          ).hasCrop,
+          isFalse,
+        );
+
+        final ambiFast = AmbiL1Extractor(
+          colorSpace: AmbiColorSpace.bt709,
+          mode: AmbiMode.fast128K,
+        );
+        final ambiTri = AmbiL1Extractor(
+          colorSpace: AmbiColorSpace.bt709,
+          mode: AmbiMode.trilinear38K,
+        );
+        final pureAmbi = pure.AmbiL1Extractor(colorSpace: AmbiColorSpace.bt709);
+        try {
+          final naiveZones = ambiFast.extractNv12(nv12, width: w, height: h);
+          final croppedZones = ambiFast.extractNv12(
+            nv12,
+            width: w,
+            height: h,
+            autoCrop: true,
+          );
+          final triZones = ambiTri.extractNv12(
+            nv12,
+            width: w,
+            height: h,
+            autoCrop: true,
+          );
+          final webZones = pureAmbi.extractNv12(
+            nv12,
+            width: w,
+            height: h,
+            autoCrop: true,
+          );
+
+          expect(croppedZones.length, ambiZoneCount);
+          expect(triZones.length, ambiZoneCount);
+          expect(webZones.length, ambiZoneCount);
+          // Naive full-frame top zone sees dead black bar; auto-cropped zone sees bright sky!
+          expect(naiveZones[0].oklabL, lessThan(0.15));
+          expect(croppedZones[0].oklabL, greaterThan(0.45));
+          expect(triZones[0].oklabL, greaterThan(0.45));
+          expect(webZones[0].oklabL, greaterThan(0.45));
+          expect(croppedZones[0].color, Color(croppedZones[0].argb));
+
+          // Temporal smoother: deadband suppresses tiny jitter, hard cut snaps immediately
+          final smoother = AmbiSmoother();
+          final s1 = smoother.step(croppedZones);
+          expect(s1[0].argb, croppedZones[0].argb);
+          final s2 = smoother.step(
+            naiveZones,
+          ); // huge luminance jump -> cut snap!
+          expect(s2[0].oklabL, closeTo(naiveZones[0].oklabL, 0.02));
+        } finally {
+          ambiFast.dispose();
+          ambiTri.dispose();
+          pureAmbi.dispose();
+          expect(ambiFast.isDisposed, isTrue);
+          ambiFast.dispose(); // safe double dispose
         }
       },
     );

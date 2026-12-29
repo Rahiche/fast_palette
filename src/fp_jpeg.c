@@ -414,8 +414,9 @@ typedef struct {
   JpegHuff ac_huff[4];
 } JpegDec;
 
-static inline void emit_pixel_color(
+static inline void emit_pixel_color_sink(
     FpHist* hist,
+    FpL1Hist* l1,
     int num_comps,
     int adobe_transform,
     int is_rgb_ids,
@@ -455,11 +456,23 @@ static inline void emit_pixel_color(
     b = clamp_u8((ye * k + 127) / 255);
   }
 
-  if (weight == 1u) {
-    fp_hist_add_rgb(hist, r, g, b);
+  if (l1) {
+    if (weight == 1u) fp_l1_add_rgb(l1, r, g, b);
+    else fp_l1_add_rgb_w(l1, r, g, b, weight);
   } else {
-    fp_hist_add_rgb_w(hist, r, g, b, weight);
+    if (weight == 1u) fp_hist_add_rgb(hist, r, g, b);
+    else fp_hist_add_rgb_w(hist, r, g, b, weight);
   }
+}
+
+static inline void emit_pixel_color(
+    FpHist* hist,
+    int num_comps,
+    int adobe_transform,
+    int is_rgb_ids,
+    int c0, int c1, int c2, int c3,
+    uint32_t weight) {
+  emit_pixel_color_sink(hist, NULL, num_comps, adobe_transform, is_rgb_ids, c0, c1, c2, c3, weight);
 }
 
 static inline int handle_restart(JpegDec* d, JpegBits* b, int* mcu_todo) {
@@ -602,6 +615,7 @@ static int32_t decode_baseline_dc_interleaved(
     JpegDec* d,
     JpegBits* b,
     FpHist* hist,
+    FpL1Hist* l1,
     int is_rgb_ids) {
   int mcu_todo = d->restart_interval;
   int max_h = d->max_h;
@@ -614,6 +628,73 @@ static int32_t decode_baseline_dc_interleaved(
     }
     q0[c] = (int)d->qtables[d->comps[c].q_id][0];
     d->comps[c].dc_pred = 0;
+  }
+
+  /* Specialized ultra-fast 4:2:0 YCbCr direct-L1 loop (zero inner division, chroma once/MCU) */
+  if (l1 && d->num_comps == 3 && !is_rgb_ids && d->adobe_transform != 0 &&
+      max_h == 2 && max_v == 2 &&
+      d->comps[0].h_samp == 2 && d->comps[0].v_samp == 2 &&
+      d->comps[1].h_samp == 1 && d->comps[1].v_samp == 1 &&
+      d->comps[2].h_samp == 1 && d->comps[2].v_samp == 1) {
+    const JpegHuff* dh0 = &d->dc_huff[d->comps[0].dc_id];
+    const JpegHuff* ah0 = &d->ac_huff[d->comps[0].ac_id];
+    const JpegHuff* dh1 = &d->dc_huff[d->comps[1].dc_id];
+    const JpegHuff* ah1 = &d->ac_huff[d->comps[1].ac_id];
+    const JpegHuff* dh2 = &d->dc_huff[d->comps[2].dc_id];
+    const JpegHuff* ah2 = &d->ac_huff[d->comps[2].ac_id];
+    int qy = q0[0], qu = q0[1], qv = q0[2];
+    int p0 = 0, p1 = 0, p2 = 0;
+    for (int my = 0; my < d->mcu_h; ++my) {
+      int base_py = my * 16;
+      int row1_ok = ((uint32_t)(base_py + 8) < d->height);
+      for (int mx = 0; mx < d->mcu_w; ++mx) {
+        int base_px = mx * 16;
+        uint8_t yv[4];
+        for (int bi = 0; bi < 4; ++bi) {
+          int s = jhuff_decode(b, dh0);
+          if (s < 0 || s > 15) return FP_ERR_CORRUPT_DATA;
+          p0 += jbits_receive_extend(b, s);
+          yv[bi] = clamp_u8(((p0 * qy + 4) >> 3) + 128);
+          if (!skip_ac_coeffs(b, ah0)) return FP_ERR_CORRUPT_DATA;
+        }
+        int s1 = jhuff_decode(b, dh1);
+        if (s1 < 0 || s1 > 15) return FP_ERR_CORRUPT_DATA;
+        p1 += jbits_receive_extend(b, s1);
+        int cb = clamp_u8(((p1 * qu + 4) >> 3) + 128) - 128;
+        if (!skip_ac_coeffs(b, ah1)) return FP_ERR_CORRUPT_DATA;
+
+        int s2 = jhuff_decode(b, dh2);
+        if (s2 < 0 || s2 > 15) return FP_ERR_CORRUPT_DATA;
+        p2 += jbits_receive_extend(b, s2);
+        int cr = clamp_u8(((p2 * qv + 4) >> 3) + 128) - 128;
+        if (!skip_ac_coeffs(b, ah2)) return FP_ERR_CORRUPT_DATA;
+
+        int dr = (91881 * cr + 32768) >> 16;
+        int dg = (22554 * cb + 46802 * cr + 32768) >> 16;
+        int db = (116130 * cb + 32768) >> 16;
+        int col1_ok = ((uint32_t)(base_px + 8) < d->width);
+
+        fp_l1_add_rgb(l1, clamp_u8(yv[0] + dr), clamp_u8(yv[0] - dg), clamp_u8(yv[0] + db));
+        if (col1_ok) {
+          fp_l1_add_rgb(l1, clamp_u8(yv[1] + dr), clamp_u8(yv[1] - dg), clamp_u8(yv[1] + db));
+        }
+        if (row1_ok) {
+          fp_l1_add_rgb(l1, clamp_u8(yv[2] + dr), clamp_u8(yv[2] - dg), clamp_u8(yv[2] + db));
+          if (col1_ok) {
+            fp_l1_add_rgb(l1, clamp_u8(yv[3] + dr), clamp_u8(yv[3] - dg), clamp_u8(yv[3] + db));
+          }
+        }
+
+        if (d->restart_interval > 0 && (mx + 1 < d->mcu_w || my + 1 < d->mcu_h)) {
+          if (!handle_restart(d, b, &mcu_todo)) {
+            d->comps[0].dc_pred = 0; d->comps[1].dc_pred = 0; d->comps[2].dc_pred = 0;
+            return FP_OK;
+          }
+          if (mcu_todo == d->restart_interval) { p0 = 0; p1 = 0; p2 = 0; }
+        }
+      }
+    }
+    return FP_OK;
   }
 
   /* Maximum blocks per component in one MCU is max_h * max_v <= 16 */
@@ -654,8 +735,8 @@ static int32_t decode_baseline_dc_interleaved(
             int cy = (vy * d->comps[c].v_samp) / max_v;
             cval[c] = dc_vals[c][cy * d->comps[c].h_samp + cx];
           }
-          emit_pixel_color(hist, d->num_comps, d->adobe_transform, is_rgb_ids,
-                           cval[0], cval[1], cval[2], cval[3], 1u);
+          emit_pixel_color_sink(hist, l1, d->num_comps, d->adobe_transform, is_rgb_ids,
+                                cval[0], cval[1], cval[2], cval[3], 1u);
         }
       }
 
@@ -667,10 +748,391 @@ static int32_t decode_baseline_dc_interleaved(
   return FP_OK;
 }
 
+/* Single-pass zero-dc_grid progressive DC fast path (Ss=0, Se=0, Ah=0, Al<=1, ns=num_comps).
+ * For standard progressive scripts (e.g., libjpeg/mozjpeg/Pillow), Scan 0 carries all
+ * components' DC at Al=0 or Al=1 (<= 0.5/255 bias after /8 DCT scaling, zero-mean in L1 bins)
+ * in the first ~10-15% of the file, avoiding dc_grid allocation and skipping 85%+ of the file! */
+static int32_t decode_progressive_dc_direct(
+    JpegDec* d,
+    JpegBits* b,
+    const int scan_comp_idx[4],
+    int al,
+    FpHist* hist,
+    FpL1Hist* l1,
+    int is_rgb_ids) {
+  int mcu_todo = d->restart_interval;
+  int max_h = d->max_h;
+  int max_v = d->max_v;
+  int q0[4];
+  for (int c = 0; c < d->num_comps; ++c) {
+    if (!d->qvalid[d->comps[c].q_id] || !d->dc_huff[d->comps[c].dc_id].valid) {
+      return FP_ERR_CORRUPT_DATA;
+    }
+    q0[c] = (int)d->qtables[d->comps[c].q_id][0];
+    d->comps[c].dc_pred = 0;
+  }
+  int al_bias = 0; /* Preserve exact zero-chroma neutrality (Cb=Cr=0 stays 0) matching libjpeg Scan 0 */
+
+  /* Ultra-fast 4:2:0 YCbCr direct-L1 single pass (zero dc_grid, zero AC scan bytes read!) */
+  if (l1 && d->num_comps == 3 && !is_rgb_ids && d->adobe_transform != 0 &&
+      scan_comp_idx[0] == 0 && scan_comp_idx[1] == 1 && scan_comp_idx[2] == 2 &&
+      max_h == 2 && max_v == 2 &&
+      d->comps[0].h_samp == 2 && d->comps[0].v_samp == 2 &&
+      d->comps[1].h_samp == 1 && d->comps[1].v_samp == 1 &&
+      d->comps[2].h_samp == 1 && d->comps[2].v_samp == 1) {
+    const JpegHuff* dh0 = &d->dc_huff[d->comps[0].dc_id];
+    const JpegHuff* dh1 = &d->dc_huff[d->comps[1].dc_id];
+    const JpegHuff* dh2 = &d->dc_huff[d->comps[2].dc_id];
+    int qy = q0[0], qu = q0[1], qv = q0[2];
+    int p0 = 0, p1 = 0, p2 = 0;
+    for (int my = 0; my < d->mcu_h; ++my) {
+      int base_py = my * 16;
+      int row1_ok = ((uint32_t)(base_py + 8) < d->height);
+      for (int mx = 0; mx < d->mcu_w; ++mx) {
+        int base_px = mx * 16;
+        uint8_t yv[4];
+        for (int bi = 0; bi < 4; ++bi) {
+          int s = jhuff_decode(b, dh0);
+          if (s < 0 || s > 15) return FP_ERR_CORRUPT_DATA;
+          p0 += jbits_receive_extend(b, s);
+          int dc = ((int)((uint32_t)p0 << al)) + al_bias;
+          yv[bi] = clamp_u8(((dc * qy + 4) >> 3) + 128);
+        }
+        int s1 = jhuff_decode(b, dh1);
+        if (s1 < 0 || s1 > 15) return FP_ERR_CORRUPT_DATA;
+        p1 += jbits_receive_extend(b, s1);
+        int cb = clamp_u8(((((int)((uint32_t)p1 << al) + al_bias) * qu + 4) >> 3) + 128) - 128;
+
+        int s2 = jhuff_decode(b, dh2);
+        if (s2 < 0 || s2 > 15) return FP_ERR_CORRUPT_DATA;
+        p2 += jbits_receive_extend(b, s2);
+        int cr = clamp_u8(((((int)((uint32_t)p2 << al) + al_bias) * qv + 4) >> 3) + 128) - 128;
+
+        int dr = (91881 * cr + 32768) >> 16;
+        int dg = (22554 * cb + 46802 * cr + 32768) >> 16;
+        int db = (116130 * cb + 32768) >> 16;
+        int col1_ok = ((uint32_t)(base_px + 8) < d->width);
+
+        fp_l1_add_rgb(l1, clamp_u8(yv[0] + dr), clamp_u8(yv[0] - dg), clamp_u8(yv[0] + db));
+        if (col1_ok) {
+          fp_l1_add_rgb(l1, clamp_u8(yv[1] + dr), clamp_u8(yv[1] - dg), clamp_u8(yv[1] + db));
+        }
+        if (row1_ok) {
+          fp_l1_add_rgb(l1, clamp_u8(yv[2] + dr), clamp_u8(yv[2] - dg), clamp_u8(yv[2] + db));
+          if (col1_ok) {
+            fp_l1_add_rgb(l1, clamp_u8(yv[3] + dr), clamp_u8(yv[3] - dg), clamp_u8(yv[3] + db));
+          }
+        }
+
+        if (d->restart_interval > 0 && (mx + 1 < d->mcu_w || my + 1 < d->mcu_h)) {
+          if (!handle_restart(d, b, &mcu_todo)) return FP_OK;
+          if (mcu_todo == d->restart_interval) { p0 = 0; p1 = 0; p2 = 0; }
+        }
+      }
+    }
+    return FP_OK;
+  }
+
+  uint8_t dc_vals[4][16];
+  for (int my = 0; my < d->mcu_h; ++my) {
+    int base_py = my * max_v * 8;
+    for (int mx = 0; mx < d->mcu_w; ++mx) {
+      int base_px = mx * max_h * 8;
+      for (int i = 0; i < d->num_comps; ++i) {
+        int c = scan_comp_idx[i];
+        JpegComp* comp = &d->comps[c];
+        const JpegHuff* dh = &d->dc_huff[comp->dc_id];
+        int nb = comp->h_samp * comp->v_samp;
+        for (int bi = 0; bi < nb; ++bi) {
+          int s = jhuff_decode(b, dh);
+          if (s < 0 || s > 15) return FP_ERR_CORRUPT_DATA;
+          comp->dc_pred += jbits_receive_extend(b, s);
+          int dc = ((int)((uint32_t)comp->dc_pred << al)) + al_bias;
+          dc_vals[c][bi] = clamp_u8(((dc * q0[c] + 4) >> 3) + 128);
+        }
+      }
+      for (int vy = 0; vy < max_v; ++vy) {
+        int py = base_py + vy * 8;
+        if ((uint32_t)py >= d->height) continue;
+        for (int hx = 0; hx < max_h; ++hx) {
+          int px = base_px + hx * 8;
+          if ((uint32_t)px >= d->width) continue;
+          int cval[4] = {0, 128, 128, 255};
+          for (int c = 0; c < d->num_comps; ++c) {
+            int cx = (hx * d->comps[c].h_samp) / max_h;
+            int cy = (vy * d->comps[c].v_samp) / max_v;
+            cval[c] = dc_vals[c][cy * d->comps[c].h_samp + cx];
+          }
+          emit_pixel_color_sink(hist, l1, d->num_comps, d->adobe_transform, is_rgb_ids,
+                                cval[0], cval[1], cval[2], cval[3], 1u);
+        }
+      }
+      if (d->restart_interval > 0 && (mx + 1 < d->mcu_w || my + 1 < d->mcu_h)) {
+        if (!handle_restart(d, b, &mcu_todo)) break;
+      }
+    }
+  }
+  return FP_OK;
+}
+
+typedef struct {
+  JpegBits b;
+  int      dc_pred[4];
+  int      ac_chroma;
+  int      mx;
+  int      my;
+  uint8_t  dc_y[16];
+  uint8_t  dc_u[16];
+  uint8_t  dc_v[16];
+  uint8_t  n_dc;
+} SparseAcSnap;
+
+#define FP_SPARSE_AC_CAP 32
+
+static inline void sparse_heap_sift_down(SparseAcSnap* h, int n, int i) {
+  for (;;) {
+    int l = 2 * i + 1, r = l + 1, sm = i;
+    if (l < n && h[l].ac_chroma < h[sm].ac_chroma) sm = l;
+    if (r < n && h[r].ac_chroma < h[sm].ac_chroma) sm = r;
+    if (sm == i) break;
+    SparseAcSnap t = h[i];
+    h[i] = h[sm];
+    h[sm] = t;
+    i = sm;
+  }
+}
+
+static inline void sparse_heap_push(SparseAcSnap* h, int* n, int cap, const SparseAcSnap* s) {
+  if (*n < cap) {
+    int i = (*n)++;
+    h[i] = *s;
+    while (i > 0) {
+      int p = (i - 1) >> 1;
+      if (h[p].ac_chroma <= h[i].ac_chroma) break;
+      SparseAcSnap t = h[p];
+      h[p] = h[i];
+      h[i] = t;
+      i = p;
+    }
+  } else if (s->ac_chroma > h[0].ac_chroma) {
+    h[0] = *s;
+    sparse_heap_sift_down(h, cap, 0);
+  }
+}
+
+static inline int skip_ac_bits_approx(JpegBits* b, const JpegHuff* ah, int* out_bits) {
+  int k = 1, bits = 0;
+  while (k < 64) {
+    if (b->nbits < 16) jbits_refill(b);
+    if (k <= 47) {
+      uint16_t e = ah->skip2[(uint32_t)(b->buf >> (64 - JHUFF_SKIP2_BITS))];
+      if (e != 0u) {
+        int c = e >> 7, ka = e & 127;
+        b->buf <<= c;
+        b->nbits -= c;
+        bits += c;
+        if (ka >= 64) { *out_bits = bits; return 1; }
+        k += ka;
+        continue;
+      }
+    }
+    int pre_nbits = b->nbits;
+    const uint8_t* pre_ptr = b->ptr;
+    int rs = jhuff_decode(b, ah);
+    if (rs < 0) return 0;
+    int refilled_bits = (int)((b->ptr - pre_ptr) << 3);
+    int code_bits = pre_nbits + refilled_bits - b->nbits;
+    if (code_bits > 0 && code_bits <= 32) bits += code_bits;
+    if (rs == 0x00) { *out_bits = bits; return 1; }
+    k += (rs >> 4);
+    if (k >= 64) return 0;
+    int sz = rs & 0x0F;
+    if (sz > 0) { jbits_skip(b, sz); bits += sz; }
+    k++;
+  }
+  *out_bits = bits;
+  return 1;
+}
+
+static void sparse_idct_replace(
+    const JpegDec* d,
+    const SparseAcSnap* sn,
+    FpHist* hist,
+    int is_rgb_ids) {
+  int max_h = d->max_h, max_v = d->max_v, mw = max_h * 8, mh = max_v * 8;
+  int bpx = sn->mx * mw, bpy = sn->my * mh;
+  int use_rgb = (is_rgb_ids || d->adobe_transform == 0);
+
+  int bi_idx = 0;
+  for (int vy = 0; vy < max_v; ++vy) {
+    int by0 = bpy + vy * 8;
+    int bh = (by0 + 8 <= (int)d->height) ? 8 : ((int)d->height > by0 ? (int)d->height - by0 : 0);
+    for (int hx = 0; hx < max_h; ++hx) {
+      int bx0 = bpx + hx * 8;
+      int bw = (bx0 + 8 <= (int)d->width) ? 8 : ((int)d->width > bx0 ? (int)d->width - bx0 : 0);
+      uint32_t exact_w = (uint32_t)(bw * bh);
+      if (exact_w > 0u && bi_idx < sn->n_dc) {
+        int yv = sn->dc_y[bi_idx], u = sn->dc_u[bi_idx], v = sn->dc_v[bi_idx];
+        uint8_t r8, g8, b8;
+        if (use_rgb) {
+          r8 = (uint8_t)yv; g8 = (uint8_t)u; b8 = (uint8_t)v;
+        } else {
+          int cb = u - 128, cr = v - 128;
+          r8 = clamp_u8(yv + ((91881 * cr + 32768) >> 16));
+          g8 = clamp_u8(yv - ((22554 * cb + 46802 * cr + 32768) >> 16));
+          b8 = clamp_u8(yv + ((116130 * cb + 32768) >> 16));
+        }
+        fp_hist_sub_rgb_w(hist, r8, g8, b8, exact_w);
+      }
+      bi_idx++;
+    }
+  }
+
+  JpegBits b = sn->b;
+  int pred[4] = { sn->dc_pred[0], sn->dc_pred[1], sn->dc_pred[2], sn->dc_pred[3] };
+  uint8_t blocks[4][16][64];
+  int16_t coef[64];
+  for (int c = 0; c < d->num_comps; ++c) {
+    const JpegComp* comp = &d->comps[c];
+    int nb = comp->h_samp * comp->v_samp;
+    for (int bi = 0; bi < nb; ++bi) {
+      memset(coef, 0, sizeof(coef));
+      int s = jhuff_decode(&b, &d->dc_huff[comp->dc_id]);
+      if (s < 0 || s > 15) return;
+      pred[c] += jbits_receive_extend(&b, s);
+      coef[0] = (int16_t)(pred[c] * (int)d->qtables[comp->q_id][0]);
+      int k = 1;
+      while (k < 64) {
+        int rs = jhuff_decode(&b, &d->ac_huff[comp->ac_id]);
+        if (rs < 0) return;
+        if (rs == 0x00) break;
+        k += (rs >> 4);
+        if (k >= 64) break;
+        int sz = rs & 0x0F;
+        if (sz > 0) {
+          coef[kZigZag[k]] = (int16_t)(jbits_receive_extend(&b, sz) * (int)d->qtables[comp->q_id][k]);
+        }
+        k++;
+      }
+      fp_idct_8x8(coef, blocks[c][bi]);
+    }
+  }
+  for (int y = 0; y < mh; ++y) {
+    if ((uint32_t)(bpy + y) >= d->height) break;
+    for (int x = 0; x < mw; ++x) {
+      if ((uint32_t)(bpx + x) >= d->width) break;
+      int cv[4] = {0, 128, 128, 255};
+      for (int c = 0; c < d->num_comps; ++c) {
+        int hs = d->comps[c].h_samp, vs = d->comps[c].v_samp;
+        int sx = (x * hs) / max_h, sy = (y * vs) / max_v;
+        cv[c] = blocks[c][(sy >> 3) * hs + (sx >> 3)][(sy & 7) * 8 + (sx & 7)];
+      }
+      emit_pixel_color(hist, d->num_comps, d->adobe_transform, is_rgb_ids,
+                       cv[0], cv[1], cv[2], cv[3], 1u);
+    }
+  }
+}
+
+static int32_t decode_baseline_sparse_ac_interleaved(
+    JpegDec* d,
+    JpegBits* b,
+    FpHist* hist,
+    int is_rgb_ids) {
+  if (d->num_comps != 3 || d->restart_interval != 0) {
+    return decode_baseline_dc_interleaved(d, b, hist, NULL, is_rgb_ids);
+  }
+  int q0[3];
+  for (int c = 0; c < 3; ++c) {
+    if (!d->qvalid[d->comps[c].q_id]) return FP_ERR_CORRUPT_DATA;
+    if (!d->dc_huff[d->comps[c].dc_id].valid || !d->ac_huff[d->comps[c].ac_id].valid) {
+      return FP_ERR_CORRUPT_DATA;
+    }
+    q0[c] = (int)d->qtables[d->comps[c].q_id][0];
+    d->comps[c].dc_pred = 0;
+  }
+
+  SparseAcSnap heap[FP_SPARSE_AC_CAP];
+  int nh = 0;
+  int max_h = d->max_h, max_v = d->max_v;
+  uint8_t dcv[3][16];
+
+  for (int my = 0; my < d->mcu_h; ++my) {
+    int bpy = my * max_v * 8;
+    for (int mx = 0; mx < d->mcu_w; ++mx) {
+      int bpx = mx * max_h * 8;
+      JpegBits sb = *b;
+      int sp0 = d->comps[0].dc_pred, sp1 = d->comps[1].dc_pred, sp2 = d->comps[2].dc_pred;
+      int ac_ch = 0;
+
+      for (int c = 0; c < 3; ++c) {
+        JpegComp* comp = &d->comps[c];
+        const JpegHuff* dh = &d->dc_huff[comp->dc_id];
+        const JpegHuff* ah = &d->ac_huff[comp->ac_id];
+        int nb = comp->h_samp * comp->v_samp;
+        for (int bi = 0; bi < nb; ++bi) {
+          int s = jhuff_decode(b, dh);
+          if (s < 0 || s > 15) return FP_ERR_CORRUPT_DATA;
+          comp->dc_pred += jbits_receive_extend(b, s);
+          dcv[c][bi] = clamp_u8(((comp->dc_pred * q0[c] + 4) >> 3) + 128);
+          if (c > 0) {
+            int ab = 0;
+            if (!skip_ac_bits_approx(b, ah, &ab)) return FP_ERR_CORRUPT_DATA;
+            ac_ch += ab;
+          } else {
+            if (!skip_ac_coeffs(b, ah)) return FP_ERR_CORRUPT_DATA;
+          }
+        }
+      }
+
+      SparseAcSnap sn;
+      sn.b = sb;
+      sn.dc_pred[0] = sp0; sn.dc_pred[1] = sp1; sn.dc_pred[2] = sp2; sn.dc_pred[3] = 0;
+      sn.ac_chroma = ac_ch;
+      sn.mx = mx;
+      sn.my = my;
+      sn.n_dc = 0;
+
+      for (int vy = 0; vy < max_v; ++vy) {
+        int by0 = bpy + vy * 8;
+        int bh = (by0 + 8 <= (int)d->height) ? 8 : ((int)d->height > by0 ? (int)d->height - by0 : 0);
+        for (int hx = 0; hx < max_h; ++hx) {
+          int bx0 = bpx + hx * 8;
+          int bw = (bx0 + 8 <= (int)d->width) ? 8 : ((int)d->width > bx0 ? (int)d->width - bx0 : 0);
+          int yv = dcv[0][vy * max_h + hx];
+          int u  = dcv[1][(vy * d->comps[1].v_samp / max_v) * d->comps[1].h_samp +
+                          (hx * d->comps[1].h_samp / max_h)];
+          int v  = dcv[2][(vy * d->comps[2].v_samp / max_v) * d->comps[2].h_samp +
+                          (hx * d->comps[2].h_samp / max_h)];
+          uint32_t ew = (uint32_t)(bw * bh);
+          if (ew > 0u) {
+            emit_pixel_color(hist, 3, d->adobe_transform, is_rgb_ids, yv, u, v, 255, ew);
+          }
+          if (sn.n_dc < 16) {
+            sn.dc_y[sn.n_dc] = (uint8_t)yv;
+            sn.dc_u[sn.n_dc] = (uint8_t)u;
+            sn.dc_v[sn.n_dc] = (uint8_t)v;
+            sn.n_dc++;
+          }
+        }
+      }
+
+      if (ac_ch >= 24 && (nh < FP_SPARSE_AC_CAP || ac_ch > heap[0].ac_chroma)) {
+        sparse_heap_push(heap, &nh, FP_SPARSE_AC_CAP, &sn);
+      }
+    }
+  }
+
+  for (int i = 0; i < nh; ++i) {
+    sparse_idct_replace(d, &heap[i], hist, is_rgb_ids);
+  }
+  return FP_OK;
+}
+
 static int32_t decode_baseline_full_interleaved(
     JpegDec* d,
     JpegBits* b,
     FpHist* hist,
+    FpL1Hist* l1,
     int is_rgb_ids) {
   int mcu_todo = d->restart_interval;
   int max_h = d->max_h;
@@ -748,8 +1210,8 @@ static int32_t decode_baseline_full_interleaved(
             int by = sy >> 3;
             cval[c] = blocks[c][by * hs + bx][(sy & 7) * 8 + (sx & 7)];
           }
-          emit_pixel_color(hist, d->num_comps, d->adobe_transform, is_rgb_ids,
-                           cval[0], cval[1], cval[2], cval[3], 1u);
+          emit_pixel_color_sink(hist, l1, d->num_comps, d->adobe_transform, is_rgb_ids,
+                                cval[0], cval[1], cval[2], cval[3], 1u);
         }
       }
 
@@ -761,11 +1223,12 @@ static int32_t decode_baseline_full_interleaved(
   return FP_OK;
 }
 
-int32_t fp_decode_jpeg_to_hist(
+static int32_t fp_decode_jpeg_common(
     const uint8_t* data,
     size_t len,
     uint32_t flags,
     FpHist* hist,
+    FpL1Hist* l1,
     FpImageInfo* info) {
   if (!data || len < 4 || data[0] != 0xFFu || data[1] != 0xD8u) {
     return FP_ERR_UNSUPPORTED_FMT;
@@ -787,6 +1250,7 @@ int32_t fp_decode_jpeg_to_hist(
   int dc_al[4] = {99, 99, 99, 99};
   int used_grid = 0;
   int used_full_idct = 0;
+  int used_sparse_ac = 0;
   int32_t status = FP_OK;
 
   while (p < end) {
@@ -961,18 +1425,27 @@ int32_t fp_decode_jpeg_to_hist(
                       (d->width < 256u && d->height < 256u);
         if (do_full) {
           used_full_idct = 1;
-          status = decode_baseline_full_interleaved(d, &bits, hist, is_rgb_ids);
+          status = decode_baseline_full_interleaved(d, &bits, hist, l1, is_rgb_ids);
+        } else if (!l1 && (flags & FP_FLAG_SPARSE_AC) && d->num_comps == 3 && d->restart_interval == 0) {
+          used_sparse_ac = 1;
+          status = decode_baseline_sparse_ac_interleaved(d, &bits, hist, is_rgb_ids);
         } else {
-          status = decode_baseline_dc_interleaved(d, &bits, hist, is_rgb_ids);
+          status = decode_baseline_dc_interleaved(d, &bits, hist, l1, is_rgb_ids);
         }
         break;
       }
 
-      /* Case 2: Progressive JPEG (SOF2) or Multi-scan non-interleaved Baseline JPEG -> DC Grid */
+      /* Case 2: Progressive JPEG (SOF2) or Multi-scan non-interleaved Baseline JPEG */
       if (d->is_progressive && ((flags & FP_FLAG_FORCE_FULL_DECODE) || (d->width < 256u && d->height < 256u))) {
-        /* Progressive full IDCT is not implemented; report unsupported so Flutter falls back cleanly. */
         status = FP_ERR_UNSUPPORTED_FMT;
         goto cleanup;
+      }
+      /* Ultra-fast single-pass zero-dc_grid progressive DC path (Ss=0, Se=0, Ah=0, Al<=1, all comps) */
+      if (d->is_progressive && !used_grid && ss == 0 && se == 0 && ah == 0 && al <= 1 && ns == d->num_comps) {
+        JpegBits bits;
+        jbits_init(&bits, p, end);
+        status = decode_progressive_dc_direct(d, &bits, scan_comp_idx, al, hist, l1, is_rgb_ids);
+        break;
       }
       if (d->is_progressive && ss > 0) {
         /* AC scan in Progressive JPEG: stop once all components have exact DC (Al == 0) */
@@ -1143,8 +1616,8 @@ int32_t fp_decode_jpeg_to_hist(
               int dc = dc_grid[c][(size_t)by * (size_t)stride_x + (size_t)bx];
               cval[c] = clamp_u8(((dc * q0[c] + 4) >> 3) + 128);
             }
-            emit_pixel_color(hist, d->num_comps, d->adobe_transform, is_rgb_ids,
-                             cval[0], cval[1], cval[2], cval[3], 1u);
+            emit_pixel_color_sink(hist, l1, d->num_comps, d->adobe_transform, is_rgb_ids,
+                                  cval[0], cval[1], cval[2], cval[3], 1u);
           }
         }
       }
@@ -1154,8 +1627,9 @@ int32_t fp_decode_jpeg_to_hist(
   if (status == FP_OK && info) {
     info->width = d->width;
     info->height = d->height;
-    info->sampled_pixels = hist->total_pixels;
-    info->format = used_full_idct ? FP_FMT_JPEG_IDCT : FP_FMT_JPEG_DC;
+    info->sampled_pixels = l1 ? l1->total_pixels : hist->total_pixels;
+    info->format = used_full_idct ? FP_FMT_JPEG_IDCT
+                 : (used_sparse_ac ? FP_FMT_JPEG_SPARSE_AC : FP_FMT_JPEG_DC);
   }
 
 cleanup:
@@ -1164,4 +1638,22 @@ cleanup:
   }
   free(d);
   return status;
+}
+
+int32_t fp_decode_jpeg_to_hist(
+    const uint8_t* data,
+    size_t len,
+    uint32_t flags,
+    FpHist* hist,
+    FpImageInfo* info) {
+  return fp_decode_jpeg_common(data, len, flags, hist, NULL, info);
+}
+
+int32_t fp_decode_jpeg_to_l1(
+    const uint8_t* data,
+    size_t len,
+    uint32_t flags,
+    FpL1Hist* l1,
+    FpImageInfo* info) {
+  return fp_decode_jpeg_common(data, len, flags, NULL, l1, info);
 }

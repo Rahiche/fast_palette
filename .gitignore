@@ -30,6 +30,7 @@ benchmark/aot_quantizer_bench
 benchmark/build_aot_cli/
 benchmark/corpus/
 benchmark/results/
+research_lab/
 
 # Mobile & IDE artifacts
 example/ios/Pods/

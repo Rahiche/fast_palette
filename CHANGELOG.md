@@ -1,3 +1,12 @@
+## 0.2.0
+
+* **DIN99d Perceptual Clustering (Default):** Switched default L1-PCA clustering coordinate space to Cui et al. (2002) `DIN99d` (`PaletteColorSpace.din99d`), cutting `K = 8/16` `CIEDE2000` RMSE by `-0.57` / `-0.44 ΔE₀₀` versus Oklab on unseen real DSLR photos — implemented identically in both the C99 SIMD engine and the pure-Dart Web fallback. (`PaletteColorSpace.oklab` remains selectable via `PaletteOptions(colorSpace: PaletteColorSpace.oklab)`.)
+* **Direct-L1 64 KiB Histogram Fusion + Parallel 4-Thread `SyncDC-JPEG`:** Eliminated the intermediate `842 KiB` histogram and enabled bit-exact (`memcmp == 0`) 4-thread parallel decoding of non-restart Baseline JPEGs (`PaletteOptions(parallelJpeg: true)` by default), cutting 4K Baseline JPEG latency to `~2.0 ms` (`0.73 ms` at 1080p).
+* **Single-Pass Zero-`dc_grid` Progressive JPEG `Al <= 1` Early Exit:** Decodes Scan 0 DC directly into `FpL1Hist` with `al_bias = 0` (exact grayscale neutrality) and skips ~87% of AC/refinement bytes, cutting 4K Progressive JPEG latency to `~1.5 ms` (`0.40 ms` at 1080p) at `+0.073 ΔE₀₀` mean difference.
+* **120 Hz `AmbiL1Extractor` + `0.60 µs` Automatic 2.39:1 Cinema Letterbox Detection:** Added `AmbiL1Extractor`, `AmbiCrop`, `AmbiZone`, and `AmbiSmoother` for real-time 32-zone planar `NV12` ambient video/TV halos (`~88 µs` at 1080p = `11,310 FPS`, `~221 µs` at 4K) with NEON 4-lane trilinear mode (`0.44 ΔE₀₀`), automatic letterbox/pillarbox cropping (`autoCrop: true`), Oklab deadband-EMA scene-cut snapping, `NativeFinalizer` safety, and pure-Dart Web fallback.
+* **Opt-In `SparseAC-DC` Micro-Accent Recovery:** Added `PaletteOptions(sparseAc: true)` for zero-double-count selective 8×8 IDCT on high-chroma micro-accents (`8.9×–34.7×` tighter recovery on small neon/UI accents at `< 0.12 ms` overhead).
+* **NEON PNG Row Unfiltering & `INF_FAST_BITS=11`:** Upgraded the zero-framebuffer streaming PNG decoder with ARM NEON vector `Sub`/`Avg`/`Paeth` row unfiltering and Direct-L1 accumulation.
+
 ## 0.1.1
 
 * Fixed broken README images and doc links on `pub.dev` by switching to absolute GitHub URLs.
