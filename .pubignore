@@ -14,8 +14,6 @@ example/ios/Flutter/ephemeral/
 example/macos/Flutter/ephemeral/
 example/android/.gradle/
 example/android/local.properties
-example/assets/photo_4k_baseline.jpg
-example/assets/photo_4k_progressive.jpg
 *.dylib
 *.so
 *.dll

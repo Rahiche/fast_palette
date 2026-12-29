@@ -1,9 +1,7 @@
-/// Ultra-fast dominant color and palette extraction for Flutter and Dart.
+/// Color palettes, Material themes and ambient lighting for Flutter.
 ///
-/// Powered by a zero-dependency C99 SIMD engine (ARM64 NEON / x86-64 SSE2 via
-/// Dart Build Hooks), compressed-domain JPEG DC-only decoding, streaming
-/// zero-framebuffer PNG decoding, and Oklab TIE-Jancey k-means, with an
-/// optimized pure-Dart / WasmGC fallback for Web.
+/// The native C99 engine uses JPEG block averages, streaming PNG decoding
+/// and DIN99d clustering. Web uses the Dart fallback.
 library;
 
 export 'src/fast_palette_core.dart';

@@ -38,14 +38,14 @@ final framePalette = extractPaletteFromRgba(rgba, width: 256, height: 256);
 
 For large PNGs, the native decoder varies the sample position within 2×2 or 4×4 tiles. This reduces the risk of missing a repeated color. Indexed PNGs use exact index counts up to 16 megapixels.
 
-When small accents or exact populations matter, use `PaletteOptions(densePng: true)` on the development branch. It includes every PNG pixel up to 16 megapixels, subject to the transparency setting. Larger images retain a sampling limit to keep histogram sums in range. Other formats are unaffected. PNG decompression still processes the full stream.
+When small accents or exact populations matter, use `PaletteOptions(densePng: true)` (available since 0.2.2). It includes every PNG pixel up to 16 megapixels, subject to the transparency setting. Larger images retain a sampling limit to keep histogram sums in range. Other formats are unaffected. PNG decompression still processes the full stream.
 
 ## JPEG quality options
 
 The native fast path uses one average per 8×8 block on large JPEGs. Small accents may disappear. On eligible progressive files it can stop with the last DC bit still missing. Choose according to the detail you need.
 
-* `PaletteOptions(refineProgressiveDc: true)` reads the available progressive DC refinement scans. It improves the precision of block averages and uses extra memory for the DC grid. It still skips fine AC detail. This option is new on the development branch.
-* `PaletteOptions(forceFullJpegDecode: true)` requests full decoding. For progressive JPEG, use the asynchronous `FastPalette.fromBytes` API. This branch uses Flutter's codec at the original dimensions, which can require a full RGBA buffer. The synchronous native API only supports full IDCT for interleaved baseline JPEGs.
+* `PaletteOptions(refineProgressiveDc: true)` reads the available progressive DC refinement scans. It improves the precision of block averages and uses extra memory for the DC grid. It still skips fine AC detail. This option is available since 0.2.2.
+* `PaletteOptions(forceFullJpegDecode: true)` requests full decoding. For progressive JPEG, use the asynchronous `FastPalette.fromBytes` API. The asynchronous fallback uses Flutter's codec at the original dimensions, which can require a full RGBA buffer. The synchronous native API only supports full IDCT for interleaved baseline JPEGs.
 * `PaletteOptions(sparseAc: true)` selectively recovers detail in eligible baseline blocks. Try it when a small bright accent matters.
 
 ```dart

@@ -6,9 +6,13 @@ Extract perceptual color palettes from images, generate Material 3 themes and dr
 
 **[Try the Live Demo →](https://rahiche.github.io/fast_palette/)**
 
-Large JPEGs are fast because the decoder can use one color per 8×8 block. This preserves broad color regions but can miss small accents. PNG still needs full decompression. See the [quality options](doc/USAGE.md#jpeg-quality-options) when fine detail matters.
+Large JPEGs are fast because the decoder can use one color per 8×8 block. This preserves broad color regions but can miss small accents. PNG still needs full decompression. See the [quality options](https://github.com/Rahiche/fast_palette/blob/main/doc/USAGE.md#jpeg-quality-options) when fine detail matters.
 
 ---
+
+## New in 0.2.2
+
+The parallel JPEG decoder now preserves distinct colors that share a histogram bin. Large PNGs sample different positions within repeating patterns. For more detail, set `PaletteOptions(refineProgressiveDc: true)` to read the remaining progressive JPEG block averages or `PaletteOptions(densePng: true)` to count every eligible PNG pixel up to 16 megapixels.
 
 ## What Instant Color Unlocks
 
@@ -36,7 +40,7 @@ Median milliseconds from in-memory bytes to a Material `ColorScheme` for **one 4
 | Progressive JPEG | 1.80 | 79.48 | 55.14 | 29.25 |
 | RGBA PNG | 53.27 | 82.50 | 82.34 | 27.93 |
 
-JPEG showed the largest gains. For this PNG, Flutter was faster with a cached thumbnail. The two algorithms can choose different theme colors. [See how to reproduce the comparison](doc/BENCHMARKS.md) and [inspect all 25 samples per method](benchmark/theme_m3.json).
+JPEG showed the largest gains. For this PNG, Flutter was faster with a cached thumbnail. The two algorithms can choose different theme colors. [See how to reproduce the comparison](https://github.com/Rahiche/fast_palette/blob/main/doc/BENCHMARKS.md) and [inspect all 25 samples per method](https://github.com/Rahiche/fast_palette/blob/main/benchmark/theme_m3.json).
 
 ---
 
@@ -44,11 +48,12 @@ JPEG showed the largest gains. For this PNG, Flutter was faster with a cached th
 
 ```yaml
 dependencies:
-  fast_palette: ^0.2.1
+  fast_palette: ^0.2.2
 ```
 
 ```dart
 import 'package:fast_palette/fast_palette.dart';
+import 'package:flutter/widgets.dart';
 
 final palette = await FastPalette.fromImageProvider(
   const AssetImage('assets/photo.jpg'),

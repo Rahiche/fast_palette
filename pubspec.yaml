@@ -2,7 +2,7 @@ name: fast_palette
 description: >-
   Perceptual color palettes from encoded images and ambient colors from decoded
   NV12 video frames for Flutter and Dart, powered by a C99 SIMD engine.
-version: 0.2.1
+version: 0.2.2
 homepage: https://rahiche.github.io/fast_palette/
 repository: https://github.com/Rahiche/fast_palette
 issue_tracker: https://github.com/Rahiche/fast_palette/issues

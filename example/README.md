@@ -1,17 +1,12 @@
-# fast_palette_example
+# fast_palette example
 
-A new Flutter project.
+The example loads a bundled JPEG, displays its main colors and builds a Material theme from the palette. The displayed time includes loading the asset and extracting the palette on the device.
 
-## Getting Started
+From the example directory, run
 
-This project is a starting point for a Flutter application.
+```sh
+flutter pub get
+flutter run
+```
 
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+To test the bundled JPEG and PNG variants on a connected device, run `flutter test integration_test/device_test.dart`. See the [benchmark guide](https://github.com/Rahiche/fast_palette/blob/main/doc/BENCHMARKS.md) for the release comparison and raw samples.

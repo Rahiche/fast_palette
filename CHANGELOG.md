@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.2
 
 * Rotate sample positions on large PNGs so repeating patterns retain more colors. Count every indexed pixel up to 16 MP and add `PaletteOptions.densePng` for full PNG sampling up to that limit.
 * Preserve distinct colors in the parallel JPEG path when they fall into the same histogram bin. Let workers sleep while waiting for other threads and use the serial path on small machines.
