@@ -4,7 +4,11 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+// Flutter 3.38 clients use the SDK's ColorScheme. Switching this public
+// return type to material_ui requires a coordinated SDK and API migration.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' show ColorScheme, DynamicSchemeVariant;
+import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 
 import 'fast_palette_core.dart';

@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:fast_palette/fast_palette.dart';
 import 'package:fast_palette/src/backend_pure.dart' as pure;
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Uint8List _makeSyntheticRgba(int w, int h) {
