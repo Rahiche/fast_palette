@@ -1,6 +1,62 @@
 # Benchmarks & Perceptual Quality Report
 
-All numbers below match the freshly verified logs in `benchmark/results/` (December 2026), collected on **Apple M3 (macOS 26.3 `25D5087f`, Flutter 3.47.5 / Dart 3.13.4, Apple Clang 17.0.0, `libjpeg-turbo 3.1.3` NEON)**. Mobile runs execute on **virtualized** simulators/emulators on the Apple M3 host. Every end-to-end Flutter run clears `imageCache` before timing; every raw quantizer run uses **identical warmup (5 runs) + `N = 20–30` timed runs**; all medians use exact even-`N` averaging.
+## Material themes in a macOS release build
+
+The previous **24×** figure divided 179.13 ms by 7.54 ms on an Android emulator for a progressive 4K JPEG. The faster timer stopped at a palette. Flutter also selected a seed and built a Material theme. The comparison below times both through `ColorScheme` creation, with a separate palette-only column.
+
+**Apple M3, macOS 26.3, Flutter 3.47.5, Dart 3.13.4, release AOT.** Each cell shows the median and nearest-rank p95 in milliseconds over 25 calls after 5 warmups. Lower is faster. [Download raw samples, SHA-256 hashes, decoder paths and output colors](../benchmark/theme_m3.json).
+
+| Input | Palette 16 only | Theme 16 | Theme 128 | Flutter | Flutter 112 | Flutter 112 cached |
+|---|---:|---:|---:|---:|---:|---:|
+| Baseline JPEG 1344×756 | 1.48 (2.12) | 1.61 (2.18) | 1.66 (2.00) | 38.54 (45.12) | 35.75 (40.35) | 29.16 (33.30) |
+| Baseline JPEG 3840×2160 | 2.24 (2.51) | 2.43 (2.76) | 2.53 (3.42) | 61.36 (70.30) | 37.51 (40.15) | 29.27 (35.13) |
+| Progressive JPEG 3840×2160 | 1.64 (2.12) | 1.80 (2.05) | 1.88 (2.68) | 79.48 (85.38) | 55.14 (60.15) | 29.25 (35.80) |
+| RGBA PNG 640×360 | 3.02 (3.26) | 3.19 (3.36) | 3.26 (3.69) | 29.72 (35.29) | 32.77 (38.01) | 29.49 (33.22) |
+| RGBA PNG 3840×2160 | 52.63 (55.19) | 53.27 (56.48) | 52.92 (67.88) | 82.50 (93.73) | 82.34 (92.12) | 27.93 (32.50) |
+| Indexed PNG 320×180 | 0.34 (0.47) | 0.53 (0.69) | 0.92 (1.55) | 21.55 (27.40) | 25.66 (31.74) | 25.13 (31.32) |
+| Tiny JPEG 96×64 | 1.07 (3.85) | 1.93 (3.84) | 2.46 (4.13) | 129.82 (203.53) | 137.00 (216.14) | 157.34 (187.97) |
+
+All six methods slowed down during the last workload (96×64). The table retains those samples. Treat the tiny JPEG row as an outlier when estimating thumbnail latency.
+
+### Interpreting the differences
+
+* **Work measured.** Input bytes are already in memory. The async native path includes isolate work and palette extraction. The theme columns add `toColorScheme()`. Flutter runs `ColorScheme.fromImageProvider` with a `MemoryImage` or the same provider wrapped in `ResizeImage(width: 112, allowUpscaling: false)`. File reads, network traffic and widget rendering are excluded.
+* **Cache state.** The harness rotates the first method each round and clears decoded and live images outside the timer. The cached column runs separately after priming the thumbnail and checking cache membership before every call. Native extraction reads the encoded bytes again. A cached thumbnail wins on the large PNG. Caching a final theme would skip the work entirely.
+* **Quality.** The default uses up to 16 colors with DIN99d clustering. The 128-color run matches Flutter's Celebi color budget. Flutter downsizes to at most 112×112 for quantization and uses a different seed selection process. The two default methods picked the same primary color on both 4K JPEGs (`#835415`), but differed on the 4K PNG (`#835415` vs `#855317`). One matching primary does not establish equal palettes or theme quality.
+* **Format.** The 4K baseline JPEG used four threads and the progressive file used one. Both used 129,600 block samples. Progressive decoding can stop with one DC bit left, so the default may return a different palette. [Refinement or full decoding](USAGE.md#jpeg-quality-options) costs extra. The 4K PNG was generated from the baseline photo with ffmpeg. These are different encodings of the same scene. Timings vary with the image, device, cache and runtime. Small differences between independently timed columns can be noise.
+
+### Reproduce the release run
+
+From the repository root on macOS with Flutter desktop development configured, Xcode, Python 3 and ffmpeg installed, run
+
+```sh
+python3 benchmark/tools/run_theme.py
+```
+
+The [runner](../benchmark/tools/run_theme.py) stages the example in a temporary directory, builds the [release entry point](../example/benchmark/theme.dart) and saves new measurements in `benchmark/results/theme.json`. It leaves the reference data untouched.
+
+### Test decoder and palette quality
+
+The normal tests use checked-in images. To regenerate the small decoder fixtures, install Python 3, ffmpeg and cjpeg, then run `sh test/fixtures/generate.sh`. The extended benchmark suite also needs Python 3, ffmpeg and the libjpeg-turbo command-line tools on the path.
+
+```sh
+flutter pub get
+flutter test
+python3 benchmark/tools/generate_corpus.py
+cd benchmark
+flutter pub get
+flutter test -j 1 -r expanded
+```
+
+The decoder regression tests compare ordered colors and populations between serial and parallel paths. They also require matching baseline and refined progressive palettes for paired encodings. For the approximate first scan the test uses a population-weighted mean nearest RGB distance below 6. This is a regression threshold on the fixtures, separate from the perceptual metrics below.
+
+### Reading the web demo
+
+The race replays the archived figures below. The mobile PNG is 640×360 and the macOS PNG is 1920×1080. Only methods with reported measurements appear. Changing the preview photo does not rerun native code. The video demo samples the same JavaScript colors at two refresh intervals chosen for illustration.
+
+## Archived measurements
+
+The rest of this report preserves previous results for context. The original local logs under `benchmark/results/` were excluded from version control. The mobile results were collected on virtualized devices. Older rows include Oklab-era measurements, different timing boundaries and debug runs. The current release run above covers macOS only.
 
 > **Note:** `palette_generator` (`0.3.3+7`) is officially **discontinued** on pub.dev and included strictly for historical comparison.
 

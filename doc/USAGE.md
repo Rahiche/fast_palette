@@ -1,8 +1,8 @@
 # Advanced Usage & Notes
 
-## Real-Time 120Hz Ambient Video Halo (`NV12` + Auto-Letterbox)
+## Ambient video halos from NV12
 
-`AmbiL1Extractor` reads planar `NV12` video or camera frames directly (~88 µs at 1080p, `11,310 FPS`) with zero RGB conversion, automatic 2.39:1 cinema letterbox cropping (`0.60 µs`), and Oklab scene-cut snapping:
+`AmbiL1Extractor` samples decoded NV12 camera or video buffers directly. It can crop black bars and smooth zone colors between scene changes. Measurements of this CPU step exclude capture, video decoding, frame transfer and display. A reciprocal extraction time in frames per second would overstate actual video throughput.
 
 ```dart
 import 'package:fast_palette/fast_palette.dart';
@@ -28,13 +28,25 @@ ambi.dispose();
 
 ## Already-Decoded RGBA Frames
 
-When you already hold decoded `RGBA` pixels in memory, skip decoding completely (`0.14 ms` on `256×256` RGBA — up to `273×` faster than Flutter's `QuantizerCelebi`):
+If the application already holds RGBA pixels, pass them directly to the quantizer. This skips image decoding. Include any GPU readback or pixel conversion in your own end-to-end timing.
 
 ```dart
 final framePalette = extractPaletteFromRgba(rgba, width: 256, height: 256);
 ```
 
-## Palette Options & Micro-Accent Recovery
+## PNG sampling
+
+For large PNGs, the native decoder varies the sample position within 2×2 or 4×4 tiles. This reduces the risk of missing a repeated color. Indexed PNGs use exact index counts up to 16 megapixels.
+
+When small accents or exact populations matter, use `PaletteOptions(densePng: true)` on the development branch. It includes every PNG pixel up to 16 megapixels, subject to the transparency setting. Larger images retain a sampling limit to keep histogram sums in range. Other formats are unaffected. PNG decompression still processes the full stream.
+
+## JPEG quality options
+
+The native fast path uses one average per 8×8 block on large JPEGs. Small accents may disappear. On eligible progressive files it can stop with the last DC bit still missing. Choose according to the detail you need.
+
+* `PaletteOptions(refineProgressiveDc: true)` reads the available progressive DC refinement scans. It improves the precision of block averages and uses extra memory for the DC grid. It still skips fine AC detail. This option is new on the development branch.
+* `PaletteOptions(forceFullJpegDecode: true)` requests full decoding. For progressive JPEG, use the asynchronous `FastPalette.fromBytes` API. This branch uses Flutter's codec at the original dimensions, which can require a full RGBA buffer. The synchronous native API only supports full IDCT for interleaved baseline JPEGs.
+* `PaletteOptions(sparseAc: true)` selectively recovers detail in eligible baseline blocks. Try it when a small bright accent matters.
 
 ```dart
 final palette = await FastPalette.fromBytes(

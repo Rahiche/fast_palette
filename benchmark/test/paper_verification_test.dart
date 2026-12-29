@@ -224,17 +224,23 @@ class _Stats {
 
 Future<_Stats> _benchAsync(int warmup, int runs, Future<void> Function() fn) async {
   for (var i = 0; i < warmup; i++) {
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
     await fn();
   }
   final t = <double>[];
   for (var i = 0; i < runs; i++) {
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
     final sw = Stopwatch()..start();
     await fn();
     sw.stop();
     t.add(sw.elapsedMicroseconds / 1000.0);
   }
   t.sort();
-  return _Stats(_exactMedian(t), t[((t.length - 1) * 0.95).floor()]);
+  return _Stats(_exactMedian(t), t[(t.length * 0.95).ceil() - 1]);
 }
 
 double _minDe00ToColor(List<int> pal, int targetArgb) {
@@ -473,31 +479,30 @@ void main() {
       final bytes = File('$dir/$fname').readAsBytesSync();
       final sPca = await _benchAsync(3, 15, () async => await FastPalette.fromBytes(bytes, options: const PaletteOptions(mode: PaletteMode.oklabPca)));
       final sWu = await _benchAsync(3, 15, () async => await FastPalette.fromBytes(bytes, options: const PaletteOptions(mode: PaletteMode.wuJancey)));
+      final sTheme = await _benchAsync(3, 15, () async {
+        (await FastPalette.fromImageProvider(MemoryImage(bytes))).toColorScheme();
+      });
       final sDef = await _benchAsync(3, 15, () async {
-        PaintingBinding.instance.imageCache.clear();
         await ColorScheme.fromImageProvider(provider: MemoryImage(bytes));
       });
       final sRes = await _benchAsync(3, 15, () async {
-        PaintingBinding.instance.imageCache.clear();
         await ColorScheme.fromImageProvider(provider: ResizeImage(MemoryImage(bytes), width: 112));
       });
       final sPg = await _benchAsync(2, 8, () async {
-        PaintingBinding.instance.imageCache.clear();
         await pg.PaletteGenerator.fromImageProvider(MemoryImage(bytes), size: const Size(112, 112));
       });
       final sPgp = await _benchAsync(2, 8, () async {
-        PaintingBinding.instance.imageCache.clear();
         await pgp.PaletteGenerator.fromImageProvider(MemoryImage(bytes), size: const Size(112, 112));
       });
       final sPgm = await _benchAsync(2, 10, () async {
-        PaintingBinding.instance.imageCache.clear();
         await pgm.PaletteGeneratorMaster.fromImageProvider(MemoryImage(bytes), size: const Size(112, 112));
       });
       print('\n  [$label]');
       print('    fast_palette (oklabPca):   med=${sPca.med.toStringAsFixed(2)} ms  p95=${sPca.p95.toStringAsFixed(2)} ms');
       print('    fast_palette (wuJancey):   med=${sWu.med.toStringAsFixed(2)} ms  p95=${sWu.p95.toStringAsFixed(2)} ms');
-      print('    Flutter ColorScheme (def): med=${sDef.med.toStringAsFixed(2)} ms  p95=${sDef.p95.toStringAsFixed(2)} ms  (${(sDef.med / sPca.med).toStringAsFixed(1)}x)');
-      print('    Flutter ColorScheme (112): med=${sRes.med.toStringAsFixed(2)} ms  p95=${sRes.p95.toStringAsFixed(2)} ms  (${(sRes.med / sPca.med).toStringAsFixed(1)}x)');
+      print('    fast_palette + scheme:     med=${sTheme.med.toStringAsFixed(2)} ms  p95=${sTheme.p95.toStringAsFixed(2)} ms');
+      print('    Flutter ColorScheme (def): med=${sDef.med.toStringAsFixed(2)} ms  p95=${sDef.p95.toStringAsFixed(2)} ms  (${(sDef.med / sTheme.med).toStringAsFixed(1)}x)');
+      print('    Flutter ColorScheme (112): med=${sRes.med.toStringAsFixed(2)} ms  p95=${sRes.p95.toStringAsFixed(2)} ms  (${(sRes.med / sTheme.med).toStringAsFixed(1)}x)');
       print('    palette_generator_master:  med=${sPgm.med.toStringAsFixed(2)} ms  p95=${sPgm.p95.toStringAsFixed(2)} ms  (${(sPgm.med / sPca.med).toStringAsFixed(1)}x)');
       print('    palette_generator_plus:    med=${sPgp.med.toStringAsFixed(2)} ms  p95=${sPgp.p95.toStringAsFixed(2)} ms  (${(sPgp.med / sPca.med).toStringAsFixed(1)}x)');
       print('    palette_generator:         med=${sPg.med.toStringAsFixed(2)} ms  p95=${sPg.p95.toStringAsFixed(2)} ms  (${(sPg.med / sPca.med).toStringAsFixed(1)}x)');

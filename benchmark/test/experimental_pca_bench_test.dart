@@ -58,14 +58,14 @@ double _bench(int runs, void Function() fn) {
     times.add(sw.elapsedMicroseconds / 1000.0);
   }
   times.sort();
-  return times[times.length ~/ 2];
+  return (times[(times.length - 1) ~/ 2] + times[times.length ~/ 2]) / 2;
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('Experimental L1-Oklab-PCA vs Standard vs Celebi & Median Cut (Dart FFI)', () async {
-    const dir = '/Users/raoufrahiche/.gemini/antigravity/scratch/fast_palette/web_demo/assets';
+  test('Experimental L1-DIN99d-PCA vs Standard vs Celebi & Median Cut (Dart FFI)', () async {
+    const dir = '../web_demo/assets';
     final files = ['tokyo.jpg', 'wave.jpg', 'aurora.jpg', 'botanical.jpg'];
 
     for (final k in [16, 128]) {

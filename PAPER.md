@@ -1,5 +1,7 @@
 # Sub-Millisecond Color Quantization and Compressed-Domain Palette Extraction for Real-Time UI and Ambient Lighting Systems
 
+> This paper documents v0.1.1. See the [release benchmark](doc/BENCHMARKS.md) for current DIN99d results, including theme creation and a cached-thumbnail comparison.
+
 **Raouf Rahiche** · `fast_palette` Technical Paper (`v0.1.1`) · December 2026  
 *Zero-Dependency C99 (`84.6 KB` stripped) · Dart 3.10+ Build Hooks · [Full Benchmark Tables](doc/BENCHMARKS.md) · [Architecture Notes](doc/ARCHITECTURE.md) · [Live Demo](https://rahiche.github.io/fast_palette/)*
 

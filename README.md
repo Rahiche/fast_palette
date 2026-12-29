@@ -1,14 +1,12 @@
-![fast_palette — Color at 120Hz](https://raw.githubusercontent.com/Rahiche/fast_palette/main/doc/assets/hero_showcase.png)
+![fast_palette — Palette and ambient lighting examples](https://raw.githubusercontent.com/Rahiche/fast_palette/main/doc/assets/hero_showcase.png)
 
 # fast_palette
 
-**2 ms perceptual color palettes and ambient video halos for Flutter.**
+Extract perceptual color palettes from images, generate Material 3 themes and drive ambient lighting from decoded video frames in Flutter.
 
 **[Try the Live Demo →](https://rahiche.github.io/fast_palette/)**
 
-* **Fast:** Extracts dominant colors in milliseconds — up to 24× faster than Flutter's built-in extractor.
-* **Accurate:** Perceptual `DIN99d` palettes with WCAG-readable text colors and Material 3 `ColorScheme` support.
-* **Live Video Ready:** Drives real-time ambient halos directly from decoded video and camera frames.
+Large JPEGs are fast because the decoder can use one color per 8×8 block. This preserves broad color regions but can miss small accents. PNG still needs full decompression. See the [quality options](doc/USAGE.md#jpeg-quality-options) when fine detail matters.
 
 ---
 
@@ -28,11 +26,17 @@
 
 ---
 
-## Faster. Never Muddier.
+## How fast is theme creation?
 
-![Flutter 4K photo extraction benchmark](https://raw.githubusercontent.com/Rahiche/fast_palette/main/doc/assets/speed_and_fidelity.png)
+Median milliseconds from in-memory bytes to a Material `ColorScheme` for **one 4K photo** on an Apple M3, macOS release build. Lower is faster. The first three methods start with an empty decoded image cache. The last reuses a decoded 112 px thumbnail.
 
-Milliseconds of latency without sacrificing color accuracy.
+| 3840×2160 | fast_palette (16 colors) | Flutter default | Flutter resized | Flutter cached |
+|---|---:|---:|---:|---:|
+| Baseline JPEG | 2.43 | 61.36 | 37.51 | 29.27 |
+| Progressive JPEG | 1.80 | 79.48 | 55.14 | 29.25 |
+| RGBA PNG | 53.27 | 82.50 | 82.34 | 27.93 |
+
+JPEG showed the largest gains. For this PNG, Flutter was faster with a cached thumbnail. The two algorithms can choose different theme colors. [See how to reproduce the comparison](doc/BENCHMARKS.md) and [inspect all 25 samples per method](benchmark/theme_m3.json).
 
 ---
 

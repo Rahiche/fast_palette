@@ -2,14 +2,13 @@
   const DATA = window.FAST_PALETTE_DATA || [];
   const FP = window.FastPaletteJS;
 
-  // Verified median timings (ms) from local macOS M3, virtualized iOS 18.5 Simulator, and virtualized Android 17 AOT Profile runs
+  // Archived timings from doc/BENCHMARKS.md. Absent methods were not measured on that device.
   const BENCH_MS = {
     ios: {
       jpeg4kProg: {
         fast_palette: 4.67,
         flutter_resize: 54.56,
         flutter_default: 83.72,
-        palette_generator_master: 95.85,
         palette_generator_plus: 853.49,
         palette_generator: 1296.81,
       },
@@ -17,7 +16,6 @@
         fast_palette: 6.03,
         flutter_resize: 28.47,
         flutter_default: 61.83,
-        palette_generator_master: 80.77,
         palette_generator_plus: 802.19,
         palette_generator: 1292.35,
       },
@@ -25,17 +23,15 @@
         fast_palette: 3.77,
         flutter_resize: 28.26,
         flutter_default: 29.55,
-        palette_generator_master: 15.53,
         palette_generator_plus: 157.83,
         palette_generator: 188.30,
       },
-      png1080: {
-        fast_palette: 19.40,
-        flutter_resize: 33.37,
-        flutter_default: 33.61,
-        palette_generator_master: 30.66,
-        palette_generator_plus: 235.02,
-        palette_generator: 507.25,
+      png: {
+        fast_palette: 3.39,
+        flutter_resize: 23.99,
+        flutter_default: 22.47,
+        palette_generator_plus: 58.05,
+        palette_generator: 51.28,
       },
     },
     android: {
@@ -43,7 +39,6 @@
         fast_palette: 7.54,
         flutter_resize: 98.86,
         flutter_default: 179.13,
-        palette_generator_master: 95.85,
         palette_generator_plus: 3844.93,
         palette_generator: 1730.05,
       },
@@ -51,7 +46,6 @@
         fast_palette: 7.34,
         flutter_resize: 44.01,
         flutter_default: 123.02,
-        palette_generator_master: 80.77,
         palette_generator_plus: 4763.46,
         palette_generator: 1788.79,
       },
@@ -59,17 +53,15 @@
         fast_palette: 3.51,
         flutter_resize: 50.29,
         flutter_default: 71.79,
-        palette_generator_master: 15.53,
         palette_generator_plus: 526.27,
         palette_generator: 333.41,
       },
-      png1080: {
-        fast_palette: 19.40,
-        flutter_resize: 33.37,
-        flutter_default: 33.61,
-        palette_generator_master: 30.66,
-        palette_generator_plus: 235.02,
-        palette_generator: 507.25,
+      png: {
+        fast_palette: 3.91,
+        flutter_resize: 46.97,
+        flutter_default: 37.46,
+        palette_generator_plus: 110.33,
+        palette_generator: 65.36,
       },
     },
     macos: {
@@ -97,7 +89,7 @@
         palette_generator_plus: 126.65,
         palette_generator: 258.83,
       },
-      png1080: {
+      png: {
         fast_palette: 19.40,
         flutter_resize: 33.37,
         flutter_default: 33.61,
@@ -109,12 +101,12 @@
   };
 
   const PACKAGES = [
-    { key: 'fast_palette', label: 'fast_palette', thread: 'Isolate · C99 SIMD', winner: true, blocksUi: false },
-    { key: 'flutter_resize', label: 'ColorScheme + Resize', thread: 'UI Thread · Dart', winner: false, blocksUi: true },
-    { key: 'flutter_default', label: 'ColorScheme (default)', thread: 'UI Thread · Dart', winner: false, blocksUi: true },
-    { key: 'palette_generator_master', label: 'palette_generator_master', thread: 'UI Thread · Dart', winner: false, blocksUi: true },
-    { key: 'palette_generator_plus', label: 'palette_generator_plus', thread: 'GPU Readback + Isolate', winner: false, blocksUi: false },
-    { key: 'palette_generator', label: 'palette_generator', thread: 'UI Thread · Median Cut', winner: false, blocksUi: true },
+    { key: 'fast_palette', label: 'fast_palette' },
+    { key: 'flutter_resize', label: 'ColorScheme + Resize' },
+    { key: 'flutter_default', label: 'ColorScheme (default)' },
+    { key: 'palette_generator_master', label: 'palette_generator_master' },
+    { key: 'palette_generator_plus', label: 'palette_generator_plus' },
+    { key: 'palette_generator', label: 'palette_generator' },
   ];
 
   // State
@@ -236,7 +228,7 @@
       });
       heroSwatches.appendChild(el);
     });
-    heroBadge.textContent = `${BENCH_MS[raceDevice][raceFormat].fast_palette.toFixed(1)} ms`;
+    heroBadge.textContent = ordered[0];
 
     heroSwitcher.querySelectorAll('.thumb-btn').forEach((btn, idx) => {
       const isAct = !customPhoto && idx === activePhotoIdx;
@@ -305,11 +297,12 @@
   let raceRafId = null;
   let raceCards = [];
 
-  function buildRaceCards() {
+  function buildRaceCards(timings) {
+    const best = Math.min(...Object.values(timings));
     raceGrid.innerHTML = '';
-    raceCards = PACKAGES.map((pkg) => {
+    raceCards = PACKAGES.filter(pkg => pkg.key in timings).map((pkg) => {
       const card = document.createElement('article');
-      card.className = 'race-card' + (pkg.winner ? ' winner' : '');
+      card.className = 'race-card' + (timings[pkg.key] === best ? ' winner' : '');
       card.innerHTML = `
         <div class="race-card-glow"></div>
         <div class="race-card-top">
@@ -323,8 +316,7 @@
         <div class="race-progress"><div class="race-progress-bar"></div></div>
         <div class="race-swatches">${'<span class="race-swatch"></span>'.repeat(8)}</div>
         <div class="race-heartbeat">
-          <span class="race-thread-tag">${pkg.thread}</span>
-          <canvas class="heartbeat-canvas" width="160" height="20"></canvas>
+          <span class="race-thread-tag">${pkg.key.startsWith('flutter_') ? 'Material theme' : 'Palette only'}</span>
         </div>
       `;
       raceGrid.appendChild(card);
@@ -336,10 +328,6 @@
         img: card.querySelector('img'),
         bar: card.querySelector('.race-progress-bar'),
         swatches: Array.from(card.querySelectorAll('.race-swatch')),
-        hbCanvas: card.querySelector('.heartbeat-canvas'),
-        hbCtx: card.querySelector('.heartbeat-canvas').getContext('2d'),
-        hbHistory: new Float32Array(80),
-        hbFrozen: new Uint8Array(80),
         done: false,
       };
     });
@@ -355,8 +343,10 @@
     const myRun = raceRunId;
     if (raceRafId) cancelAnimationFrame(raceRafId);
 
-    const photo = currentPhoto();
+    const photo = DATA[activePhotoIdx];
     const timings = BENCH_MS[raceDevice][raceFormat];
+    document.querySelector('[data-format="png"]').textContent = raceDevice === 'macos' ? '1080p PNG' : '640×360 PNG';
+    buildRaceCards(timings);
     const startTs = performance.now();
 
     raceCards.forEach((c) => {
@@ -365,56 +355,20 @@
       c.img.src = photo.src;
       c.bar.style.width = '0%';
       c.status.textContent = '…';
-      c.hbHistory.fill(0);
-      c.hbFrozen.fill(0);
       c.swatches.forEach((s) => {
         s.style.background = 'rgba(255,255,255,0.07)';
       });
     });
 
-    let phase = 0;
     function tick(now) {
       if (myRun !== raceRunId) return;
       const elapsed = now - startTs;
-      phase += 0.28;
       let allDone = true;
 
       for (const c of raceCards) {
         const targetMs = timings[c.pkg.key];
         const frac = Math.min(1, elapsed / Math.max(1, targetMs));
         c.bar.style.width = `${(frac * 100).toFixed(1)}%`;
-
-        // Update UI-thread heartbeat oscilloscope
-        c.hbHistory.copyWithin(0, 1);
-        c.hbFrozen.copyWithin(0, 1);
-        const isBlocking = !c.done && c.pkg.blocksUi && elapsed < targetMs;
-        if (isBlocking) {
-          c.hbHistory[79] = 0; // Frozen main thread!
-          c.hbFrozen[79] = 1;
-        } else {
-          c.hbHistory[79] = Math.sin(phase) * 0.72;
-          c.hbFrozen[79] = 0;
-        }
-
-        const ctx = c.hbCtx;
-        const w = c.hbCanvas.width, h = c.hbCanvas.height;
-        ctx.clearRect(0, 0, w, h);
-        for (let i = 1; i < 80; i++) {
-          ctx.beginPath();
-          const x0 = ((i - 1) / 79) * w;
-          const x1 = (i / 79) * w;
-          const y0 = h * 0.5 - c.hbHistory[i - 1] * (h * 0.36);
-          const y1 = h * 0.5 - c.hbHistory[i] * (h * 0.36);
-          ctx.moveTo(x0, y0);
-          ctx.lineTo(x1, y1);
-          ctx.lineWidth = c.hbFrozen[i] ? 2.2 : 1.6;
-          ctx.strokeStyle = c.hbFrozen[i]
-            ? '#f87171'
-            : c.pkg.winner
-              ? '#34d399'
-              : 'rgba(255,255,255,0.45)';
-          ctx.stroke();
-        }
 
         if (!c.done) {
           if (elapsed >= targetMs) {
@@ -437,8 +391,7 @@
         }
       }
 
-      // Keep heartbeat animating briefly after all finish so final green/red contrast is clear
-      if (!allDone || elapsed < Math.max(...Object.values(timings)) + 1400) {
+      if (!allDone) {
         raceRafId = requestAnimationFrame(tick);
       }
     }
@@ -446,14 +399,13 @@
     raceRafId = requestAnimationFrame(tick);
   }
 
-  buildRaceCards();
+  buildRaceCards(BENCH_MS[raceDevice][raceFormat]);
 
   document.getElementById('raceFormatGroup').addEventListener('click', (e) => {
     const btn = e.target.closest('.seg');
     if (!btn) return;
     raceFormat = btn.dataset.format;
     document.querySelectorAll('#raceFormatGroup .seg').forEach((b) => b.classList.toggle('active', b === btn));
-    heroBadge.textContent = `${BENCH_MS[raceDevice][raceFormat].fast_palette.toFixed(1)} ms`;
     startRace();
   });
 
@@ -462,7 +414,6 @@
     if (!btn) return;
     raceDevice = btn.dataset.device;
     document.querySelectorAll('#raceDeviceGroup .seg').forEach((b) => b.classList.toggle('active', b === btn));
-    heroBadge.textContent = `${BENCH_MS[raceDevice][raceFormat].fast_palette.toFixed(1)} ms`;
     startRace();
   });
 
@@ -482,27 +433,11 @@
       ctx.drawImage(img, 0, 0, c.width, c.height);
       const rgba = ctx.getImageData(0, 0, c.width, c.height).data;
       const fpColors = FP.extractOklabPalette(rgba, 16, 1).map((x) => x.hex);
-      // Coarser 5-bit quantized approximation to visualize median-cut / master loss on custom photos
-      const coarse = fpColors.map((hex) => {
-        const [r, g, b] = FP.hexToRgb(hex);
-        return FP.rgbToHex((r & 0xE0) + 12, (g & 0xE0) + 12, (b & 0xE0) + 12);
-      });
-      customPhoto = {
-        id: 'custom',
-        name: file.name,
-        src: url,
-        palettes: {
-          fast_palette: fpColors,
-          flutter_resize: fpColors,
-          flutter_default: fpColors,
-          palette_generator_master: coarse.slice(0, 10),
-          palette_generator_plus: fpColors.slice(0, 12),
-          palette_generator: coarse,
-        },
-      };
+      // An upload only runs the browser preview. There are no competitor
+      // measurements or palettes for this image.
+      customPhoto = { id: 'custom', name: file.name, src: url, palettes: { fast_palette: fpColors } };
       renderHero();
-      startRace();
-      renderQualityDiff();
+      heroStage.scrollIntoView({ block: 'center' });
     };
     img.src = url;
   });
@@ -966,13 +901,9 @@
   sampleCanvas.height = 54;
   const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
 
-  // Competitor real measured extraction latency (ms) on 4K/video frame readback
-  const HALO_COMP_CONFIG = {
-    palette_generator: { label: 'palette_generator', intervalMs: 1350 },
-    palette_generator_plus: { label: 'palette_generator_plus', intervalMs: 920 },
-    flutter_default: { label: 'ColorScheme (default)', intervalMs: 320 },
-    flutter_resize: { label: 'ColorScheme (Resize 112)', intervalMs: 140 },
-  };
+  // Both panels use the same JavaScript result. The user controls how
+  // frequently the second panel displays a fresh sample.
+  let haloIntervalMs = 1000;
 
   // 5 opposite-side-of-the-color-wheel cinematic worlds so stale halos clash unmistakably!
   const HALO_WORLDS = [
@@ -990,7 +921,6 @@
   let curColB = [...HALO_WORLDS[0].b];
 
   let motionScene = 'fluid'; // 'fluid' | 'caustics' | 'camera' | 'customVideo'
-  let motionComp = 'palette_generator';
   let cameraStream = null;
   let lastCompUpdateTs = 0;
   let compHaloZones = ['#00e0ff', '#0055ff', '#00e0ff', '#0055ff'];
@@ -1272,18 +1202,17 @@
       for (let i = 0; i < 6; i++) {
         leftSwatchEls[i].style.background = palette[i]?.hex || smoothHex[i % 4];
       }
-      haloLagLeft.textContent = `${Math.min(60, Math.round(smoothFps))} fps · 0 ms lag`;
+      haloLagLeft.textContent = `${Math.round(smoothFps)} fps`;
 
       sparkLeft.copyWithin(0, 1);
-      sparkLeft[sparkLeft.length - 1] = 0.85 + Math.sin(now * 0.015) * 0.12;
+      sparkLeft[sparkLeft.length - 1] = Math.min(1, 1000 / (60 * dt));
       drawSpark(fpsSparkLeft, sparkLeft, '#34d399', true);
 
-      const cfg = HALO_COMP_CONFIG[motionComp];
       const staleMs = now - lastCompUpdateTs;
       let updatedRight = false;
-      if (staleMs >= cfg.intervalMs || lastCompUpdateTs === 0) {
+      if (staleMs >= haloIntervalMs || lastCompUpdateTs === 0) {
         lastCompUpdateTs = now;
-        compHaloZones = zones;
+        compHaloZones = smoothHex;
         compSwatches = palette.map((c) => c.hex);
         haloGlowRight.style.background = haloGradientCss(compHaloZones);
         applyFrameRimGlow(haloFrameRight, compHaloZones[0]);
@@ -1295,7 +1224,7 @@
 
       const staleNow = Math.round(now - lastCompUpdateTs);
       haloLagRight.textContent = `+${staleNow} ms stale`;
-      haloStaleBar.style.width = `${Math.min(100, (staleNow / cfg.intervalMs) * 100).toFixed(1)}%`;
+      haloStaleBar.style.width = `${Math.min(100, (staleNow / haloIntervalMs) * 100).toFixed(1)}%`;
 
       sparkRight.copyWithin(0, 1);
       sparkRight[sparkRight.length - 1] = updatedRight ? 1.0 : 0.0;
@@ -1328,8 +1257,8 @@
   document.getElementById('motionCompGroup').addEventListener('click', (e) => {
     const btn = e.target.closest('.seg');
     if (!btn) return;
-    motionComp = btn.dataset.comp;
-    haloCompName.textContent = HALO_COMP_CONFIG[motionComp].label;
+    haloIntervalMs = Number(btn.dataset.interval);
+    haloCompName.textContent = `Every ${btn.textContent}`;
     lastCompUpdateTs = 0;
     document.querySelectorAll('#motionCompGroup .seg').forEach((b) => b.classList.toggle('active', b === btn));
   });

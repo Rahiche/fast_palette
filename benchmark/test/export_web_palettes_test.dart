@@ -18,7 +18,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('Extract real palettes for web_demo photos', () async {
-    const assetsDir = '/Users/raoufrahiche/.gemini/antigravity/scratch/fast_palette/web_demo/assets';
+    const assetsDir = '../web_demo/assets';
     final photos = [
       ('tokyo', 'Tokyo Rain', '$assetsDir/tokyo.jpg'),
       ('wave', 'Golden Wave', '$assetsDir/wave.jpg'),
@@ -96,7 +96,7 @@ void main() {
     }
 
     final js = 'window.FAST_PALETTE_DATA = ${const JsonEncoder.withIndent('  ').convert(outList)};\n';
-    File('/Users/raoufrahiche/.gemini/antigravity/scratch/fast_palette/web_demo/palette_data.js')
+    File(const String.fromEnvironment('PALETTE_JS', defaultValue: 'build/palette_data.js'))
         .writeAsStringSync(js);
     print('Wrote real palette_data.js for ${outList.length} photos!');
   });

@@ -56,22 +56,22 @@ double _bench(int runs, void Function() fn) {
     times.add(sw.elapsedMicroseconds / 1000.0);
   }
   times.sort();
-  return times[times.length ~/ 2];
+  return (times[(times.length - 1) ~/ 2] + times[times.length ~/ 2]) / 2;
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('Full audit of L1-Oklab-PCA vs Standard across photos, encoded 4K, grayscale, gradients, and rainbow noise', () {
+  test('Full audit of L1-DIN99d-PCA vs Standard across photos, encoded 4K, grayscale, gradients, and rainbow noise', () {
     final photoPaths = [
-      '/Users/raoufrahiche/.gemini/antigravity/scratch/fast_palette/web_demo/assets/tokyo.jpg',
-      '/Users/raoufrahiche/.gemini/antigravity/scratch/fast_palette/web_demo/assets/wave.jpg',
-      '/Users/raoufrahiche/.gemini/antigravity/scratch/fast_palette/web_demo/assets/aurora.jpg',
-      '/Users/raoufrahiche/.gemini/antigravity/scratch/fast_palette/web_demo/assets/botanical.jpg',
-      '/Users/raoufrahiche/.gemini/antigravity/scratch/fast_palette/example/assets/hd_baseline.jpg',
-      '/Users/raoufrahiche/.gemini/antigravity/scratch/fast_palette/example/assets/photo_4k_baseline.jpg',
-      '/Users/raoufrahiche/.gemini/antigravity/scratch/fast_palette/example/assets/photo_4k_progressive.jpg',
-      '/Users/raoufrahiche/.gemini/antigravity/scratch/fast_palette/example/assets/sample_rgba.png',
+      '../web_demo/assets/tokyo.jpg',
+      '../web_demo/assets/wave.jpg',
+      '../web_demo/assets/aurora.jpg',
+      '../web_demo/assets/botanical.jpg',
+      '../example/assets/hd_baseline.jpg',
+      '../example/assets/photo_4k_baseline.jpg',
+      '../example/assets/photo_4k_progressive.jpg',
+      '../example/assets/sample_rgba.png',
     ];
 
     print('\n=== 1. ENCODED BYTES (JPEG & PNG) HEAD-TO-HEAD ===');

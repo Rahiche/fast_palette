@@ -71,7 +71,7 @@ _QualityMetrics _measureQuality(Uint32List groundTruthArgb, List<int> paletteArg
   var sumRgb = 0.0;
   var count = 0;
 
-  // Stride evenly so evaluation over 8 full-res photos finishes in seconds
+  // Stride evenly so evaluation over 4 full-res photos finishes in seconds
   final step = math.max(1, groundTruthArgb.length ~/ 12000);
   for (var i = 0; i < groundTruthArgb.length; i += step) {
     final px = groundTruthArgb[i];
@@ -113,17 +113,23 @@ _QualityMetrics _measureQuality(Uint32List groundTruthArgb, List<int> paletteArg
 
 Future<double> _benchAsync(String label, int warmup, int runs, Future<void> Function() fn) async {
   for (var i = 0; i < warmup; i++) {
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
     await fn();
   }
   final times = <double>[];
   for (var i = 0; i < runs; i++) {
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
     final sw = Stopwatch()..start();
     await fn();
     sw.stop();
     times.add(sw.elapsedMicroseconds / 1000.0);
   }
   times.sort();
-  final median = times[times.length ~/ 2];
+  final median = (times[(times.length - 1) ~/ 2] + times[times.length ~/ 2]) / 2;
   final mean = times.reduce((a, b) => a + b) / times.length;
   print(
     '  ${label.padRight(52)} median: ${median.toStringAsFixed(3).padLeft(8)} ms  (mean: ${mean.toStringAsFixed(3).padLeft(8)} ms)',
@@ -143,7 +149,7 @@ double _benchSync(String label, int warmup, int runs, void Function() fn) {
     times.add(sw.elapsedMicroseconds / 1000.0);
   }
   times.sort();
-  final median = times[times.length ~/ 2];
+  final median = (times[(times.length - 1) ~/ 2] + times[times.length ~/ 2]) / 2;
   final mean = times.reduce((a, b) => a + b) / times.length;
   print(
     '  ${label.padRight(52)} median: ${median.toStringAsFixed(3).padLeft(8)} ms  (mean: ${mean.toStringAsFixed(3).padLeft(8)} ms)',
@@ -179,41 +185,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('Full Head-to-Head Benchmark & Perceptual Quality Audit', () async {
-    final rendersDir = Directory('/Users/raoufrahiche/.gemini/antigravity/scratch/30-harbord-square-3d/renders');
-    final photoFiles = rendersDir
-        .listSync()
-        .whereType<File>()
-        .where((f) => f.path.endsWith('.jpg'))
-        .toList()
-      ..sort((a, b) => a.path.compareTo(b.path));
-    expect(photoFiles.length, greaterThanOrEqualTo(4));
-
-    final tmpDir = await Directory.systemTemp.createTemp('fp_bench_');
-    try {
-      final heroJpgPath = photoFiles.firstWhere((f) => f.path.endsWith('industrial.jpg')).path;
-      final heroJpgBytes = File(heroJpgPath).readAsBytesSync();
-
-      // Generate realistic 4K Baseline JPEG, 4K Progressive JPEG, 1080p PNG, 4K PNG via ffmpeg/cjpeg
-      await Process.run('/opt/homebrew/bin/ffmpeg', [
-        '-y', '-i', heroJpgPath, '-vf', 'scale=3840:2160:flags=lanczos', '${tmpDir.path}/4k.ppm',
-      ]);
-      await Process.run('/opt/homebrew/bin/cjpeg', [
-        '-quality', '88', '-outfile', '${tmpDir.path}/4k_baseline.jpg', '${tmpDir.path}/4k.ppm',
-      ]);
-      await Process.run('/opt/homebrew/bin/cjpeg', [
-        '-quality', '88', '-progressive', '-outfile', '${tmpDir.path}/4k_progressive.jpg', '${tmpDir.path}/4k.ppm',
-      ]);
-      await Process.run('/opt/homebrew/bin/ffmpeg', [
-        '-y', '-i', heroJpgPath, '-vf', 'scale=1920:1080:flags=lanczos', '-pix_fmt', 'rgba', '${tmpDir.path}/1080p.png',
-      ]);
-      await Process.run('/opt/homebrew/bin/ffmpeg', [
-        '-y', '-i', '${tmpDir.path}/4k.ppm', '-pix_fmt', 'rgba', '${tmpDir.path}/4k.png',
-      ]);
-
-      final jpg4kBase = File('${tmpDir.path}/4k_baseline.jpg').readAsBytesSync();
-      final jpg4kProg = File('${tmpDir.path}/4k_progressive.jpg').readAsBytesSync();
-      final png1080 = File('${tmpDir.path}/1080p.png').readAsBytesSync();
-      final png4k = File('${tmpDir.path}/4k.png').readAsBytesSync();
+    // Use the same inputs as paper_verification_test.dart. Generate them
+    // once using python3 tools/generate_corpus.py from benchmark/.
+    final photoFiles = ['tokyo', 'wave', 'aurora', 'botanical']
+        .map((name) => File('corpus/real_$name.jpg')).toList();
+    {
+      final heroJpgBytes = File('corpus/real_hd_baseline.jpg').readAsBytesSync();
+      final jpg4kBase = File('corpus/real_4k_baseline.jpg').readAsBytesSync();
+      final jpg4kProg = File('corpus/real_4k_progressive.jpg').readAsBytesSync();
+      final png1080 = File('corpus/png_1080p_rgba.png').readAsBytesSync();
+      final png4k = File('corpus/png_4k_rgba.png').readAsBytesSync();
 
       print('\n================================================================================');
       print('FAST_PALETTE HEAD-TO-HEAD BENCHMARK (Native Backend: $isUsingNativeBackend)');
@@ -236,7 +217,7 @@ void main() {
         final optsWu = PaletteOptions(maxColors: k, wuOnly: true);
 
         print('\n--- BENCHMARK A: Raw Pixel Quantization (${w}x$h, K=$k) ---');
-        final tNative = _benchSync('fast_palette (C99 SIMD Oklab TIE-Jancey)', 5, 30, () {
+        final tNative = _benchSync('fast_palette (C99 SIMD DIN99d PCA)', 5, 30, () {
           extractPaletteFromRgba(rgba, width: w, height: h, options: opts);
         });
         _benchSync('fast_palette (C99 SIMD Wu-only)', 5, 30, () {
@@ -319,44 +300,42 @@ void main() {
         final tFpSync = _benchSync('fast_palette (Sync C99 compressed-domain)', 2, runs * 2, () {
           extractPaletteFromBytes(bytes, options: const PaletteOptions(maxColors: 16));
         });
-        final tFpAsync = await _benchAsync('fast_palette (Async Isolate, zero UI block)', 2, runs, () async {
+        final tFpAsync = await _benchAsync('fast_palette (Async Isolate)', 2, runs, () async {
           await FastPalette.fromBytes(bytes, options: const PaletteOptions(maxColors: 16));
         });
-        final tFlutterDef = await _benchAsync('Flutter ColorScheme.fromImageProvider (default)', 1, runs, () async {
-          PaintingBinding.instance.imageCache.clear();
+        final tTheme = await _benchAsync('fast_palette (Async + ColorScheme)', 2, runs, () async {
+          (await FastPalette.fromImageProvider(MemoryImage(bytes))).toColorScheme();
+        });
+        final tFlutterDef = await _benchAsync('Flutter ColorScheme.fromImageProvider (default)', 2, runs, () async {
           await ColorScheme.fromImageProvider(provider: MemoryImage(bytes));
         });
-        final tFlutterResize = await _benchAsync('Flutter ColorScheme.fromImageProvider (Resize 112)', 1, runs, () async {
-          PaintingBinding.instance.imageCache.clear();
+        final tFlutterResize = await _benchAsync('Flutter ColorScheme.fromImageProvider (Resize 112)', 2, runs, () async {
           await ColorScheme.fromImageProvider(
             provider: ResizeImage(MemoryImage(bytes), width: 112),
           );
         });
         final tPg = await _benchAsync('palette_generator (fromImageProvider, size 112)', 1, runs, () async {
-          PaintingBinding.instance.imageCache.clear();
           await pg.PaletteGenerator.fromImageProvider(
             MemoryImage(bytes),
             size: const Size(112, 112),
           );
         });
         final tPgp = await _benchAsync('palette_generator_plus (fromImageProvider, 112)', 1, runs, () async {
-          PaintingBinding.instance.imageCache.clear();
           await pgp.PaletteGenerator.fromImageProvider(
             MemoryImage(bytes),
             size: const Size(112, 112),
           );
         });
         final tPgm = await _benchAsync('palette_generator_master (fromImageProvider, 112)', 1, runs, () async {
-          PaintingBinding.instance.imageCache.clear();
           await pgm.PaletteGeneratorMaster.fromImageProvider(
             MemoryImage(bytes),
             size: const Size(112, 112),
           );
         });
         print(
-          '  => fast_palette (sync/async) vs Flutter Default: ${(tFlutterDef / tFpSync).toStringAsFixed(1)}x / ${(tFlutterDef / tFpAsync).toStringAsFixed(1)}x\n'
-          '     vs Flutter ResizeImage(112): ${(tFlutterResize / tFpSync).toStringAsFixed(1)}x / ${(tFlutterResize / tFpAsync).toStringAsFixed(1)}x\n'
-          '     vs palette_generator: ${(tPg / tFpSync).toStringAsFixed(1)}x / ${(tPg / tFpAsync).toStringAsFixed(1)}x\n'
+          '  => fast_palette theme vs Flutter Default: ${(tFlutterDef / tTheme).toStringAsFixed(1)}x\n'
+          '     vs Flutter ResizeImage(112): ${(tFlutterResize / tTheme).toStringAsFixed(1)}x\n'
+          '     palettes (sync/async) vs palette_generator: ${(tPg / tFpSync).toStringAsFixed(1)}x / ${(tPg / tFpAsync).toStringAsFixed(1)}x\n'
           '     vs palette_generator_plus: ${(tPgp / tFpSync).toStringAsFixed(1)}x / ${(tPgp / tFpAsync).toStringAsFixed(1)}x\n'
           '     vs palette_generator_master: ${(tPgm / tFpSync).toStringAsFixed(1)}x / ${(tPgm / tFpAsync).toStringAsFixed(1)}x',
         );
@@ -371,24 +350,25 @@ void main() {
       // -----------------------------------------------------------------------
       // BENCHMARK D: 20-Photo Gallery Batch (Scrolling Feed Workload)
       // -----------------------------------------------------------------------
-      print('\n--- BENCHMARK D: 20-Photo Gallery Batch (20 x 1344x756 JPEGs) ---');
+      print('\n--- BENCHMARK D: 20-Photo Gallery Batch (4 photos repeated 5 times) ---');
       final batch = List.generate(20, (i) => photoFiles[i % photoFiles.length].readAsBytesSync());
-      final tBatchFpSeq = _benchSync('fast_palette (20 photos sequential C99)', 1, 5, () {
+      final tBatchFpSeq = _benchSync('fast_palette (20 themes sequential C99)', 1, 5, () {
         for (final b in batch) {
-          extractPaletteFromBytes(b);
+          extractPaletteFromBytes(b).toColorScheme();
         }
       });
-      final tBatchFpPar = await _benchAsync('fast_palette (20 photos parallel Isolates)', 1, 5, () async {
-        await Future.wait(batch.map((b) => FastPalette.fromBytes(b)));
+      final tBatchFpPar = await _benchAsync('fast_palette (20 themes parallel Isolates)', 1, 5, () async {
+        final results = await Future.wait(batch.map((b) => FastPalette.fromBytes(b)));
+        for (final result in results) {
+          result.toColorScheme();
+        }
       });
       final tBatchFlutter = await _benchAsync('Flutter ColorScheme.fromImageProvider (20, default)', 1, 3, () async {
-        PaintingBinding.instance.imageCache.clear();
         for (final b in batch) {
           await ColorScheme.fromImageProvider(provider: MemoryImage(b));
         }
       });
       final tBatchFlutterR = await _benchAsync('Flutter ColorScheme.fromImageProvider (20, Resize)', 1, 3, () async {
-        PaintingBinding.instance.imageCache.clear();
         for (final b in batch) {
           await ColorScheme.fromImageProvider(
             provider: ResizeImage(MemoryImage(b), width: 112),
@@ -396,15 +376,15 @@ void main() {
         }
       });
       print(
-        '  => 20-Photo Batch Speedup: '
+        '  => 20-Theme Batch Speedup: '
         'vs Flutter Default = ${(tBatchFlutter / tBatchFpPar).toStringAsFixed(1)}x (seq: ${(tBatchFlutter / tBatchFpSeq).toStringAsFixed(1)}x) | '
         'vs Flutter Resize = ${(tBatchFlutterR / tBatchFpPar).toStringAsFixed(1)}x',
       );
 
       // -----------------------------------------------------------------------
-      // BENCHMARK E: Perceptual Quality Audit across 8 Real Photos (Zero Downside Check!)
+      // BENCHMARK E: Perceptual Quality Audit across 4 Real Photos
       // -----------------------------------------------------------------------
-      print('\n--- BENCHMARK E: Perceptual Quality Audit (8 Real Photos, Full-Res Ground Truth) ---');
+      print('\n--- BENCHMARK E: Perceptual Quality Audit (4 Real Photos, Full-Res Ground Truth) ---');
       for (final k in [16, 128]) {
         var fpRawOk = 0.0, fpRawLab = 0.0, fpRawRgb = 0.0;
         var fpDcOk = 0.0, fpDcLab = 0.0, fpDcRgb = 0.0;
@@ -421,7 +401,7 @@ void main() {
 
           // 1. fast_palette on full raw pixels (Jancey)
           final rFpRaw = extractPaletteFromRgba(
-            fullRgba, width: fw, height: fh, options: PaletteOptions(maxColors: k),
+            fullRgba, width: fw, height: fh, options: PaletteOptions(maxColors: k, mode: PaletteMode.wuJancey),
           );
           fpJanceyIters += rFpRaw.info.kmeansIterations;
           final qFpRaw = _measureQuality(fullArgb, rFpRaw.colors.map((c) => c.argb).toList());
@@ -431,7 +411,7 @@ void main() {
 
           // 2. fast_palette on full raw pixels (Pure Lloyd A/B check)
           final rFpLloyd = extractPaletteFromRgba(
-            fullRgba, width: fw, height: fh, options: PaletteOptions(maxColors: k, usePureLloyd: true),
+            fullRgba, width: fw, height: fh, options: PaletteOptions(maxColors: k, mode: PaletteMode.wuJancey, usePureLloyd: true),
           );
           fpLloydIters += rFpLloyd.info.kmeansIterations;
           final qFpLloyd = _measureQuality(fullArgb, rFpLloyd.colors.map((c) => c.argb).toList());
@@ -444,7 +424,7 @@ void main() {
           fpDcLab += qFpDc.cielabRmse;
           fpDcRgb += qFpDc.srgbRmse;
 
-          // 4. material_color_utilities QuantizerCelebi (on 112x112, exact Flutter pipeline)
+          // 4. material_color_utilities QuantizerCelebi (on 112x112)
           final rCelebi = await QuantizerCelebi().quantize(smallArgb, k);
           final qCelebi = _measureQuality(fullArgb, rCelebi.colorToCount.keys.toList());
           celebiOk += qCelebi.oklabRmse;
@@ -493,8 +473,6 @@ void main() {
         print('  palette_generator_master (112x112)         ${(pgmOk / n).toStringAsFixed(5).padLeft(10)}   ${(pgmLab / n).toStringAsFixed(3).padLeft(11)}   ${(pgmRgb / n).toStringAsFixed(2).padLeft(9)}');
       }
       print('\n================================================================================');
-    } finally {
-      if (tmpDir.existsSync()) await tmpDir.delete(recursive: true);
     }
   }, timeout: const Timeout(Duration(minutes: 5)));
 }

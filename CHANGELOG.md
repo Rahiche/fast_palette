@@ -1,3 +1,10 @@
+## Unreleased
+
+* Rotate sample positions on large PNGs so repeating patterns retain more colors. Count every indexed pixel up to 16 MP and add `PaletteOptions.densePng` for full PNG sampling up to that limit.
+* Preserve distinct colors in the parallel JPEG path when they fall into the same histogram bin. Let workers sleep while waiting for other threads and use the serial path on small machines.
+* Add `PaletteOptions.refineProgressiveDc` to read progressive DC refinement scans. Honor full-resolution progressive JPEG requests in Flutter's asynchronous codec fallback.
+* Check in decoder fixtures, run regression tests in CI and add a release benchmark that compares complete Material themes with cold and cached Flutter images.
+
 ## 0.2.1
 
 * Streamlined README with real-hardware showcase visuals (living room OLED TV halo and iPhone 16 Pro demos), updated v0.2.0 Flutter benchmark chart, and moved advanced API & methodology notes to `doc/USAGE.md`.

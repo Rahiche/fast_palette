@@ -78,10 +78,16 @@ Future<Uint8List> _loadRealPhotoRgba256(String assetKey) async {
 
 Future<double> _benchAsync(String label, int warmup, int runs, Future<void> Function() fn) async {
   for (var i = 0; i < warmup; i++) {
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
     await fn();
   }
   final times = <double>[];
   for (var i = 0; i < runs; i++) {
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
     final sw = Stopwatch()..start();
     await fn();
     sw.stop();
@@ -91,7 +97,7 @@ Future<double> _benchAsync(String label, int warmup, int runs, Future<void> Func
   final median = times.length.isOdd
       ? times[times.length ~/ 2]
       : 0.5 * (times[times.length ~/ 2 - 1] + times[times.length ~/ 2]);
-  final p95 = times[((times.length - 1) * 0.95).floor()];
+  final p95 = times[(times.length * 0.95).ceil() - 1];
   print('  ${label.padRight(48)} med=${median.toStringAsFixed(3).padLeft(7)} ms  p95=${p95.toStringAsFixed(3).padLeft(7)} ms');
   return median;
 }
@@ -111,7 +117,7 @@ double _benchSync(String label, int warmup, int runs, void Function() fn) {
   final median = times.length.isOdd
       ? times[times.length ~/ 2]
       : 0.5 * (times[times.length ~/ 2 - 1] + times[times.length ~/ 2]);
-  final p95 = times[((times.length - 1) * 0.95).floor()];
+  final p95 = times[(times.length * 0.95).ceil() - 1];
   print('  ${label.padRight(48)} med=${median.toStringAsFixed(3).padLeft(7)} ms  p95=${p95.toStringAsFixed(3).padLeft(7)} ms');
   return median;
 }
@@ -175,8 +181,8 @@ void main() {
       final tiny = await FastPalette.fromAsset('assets/tiny_96x64.jpg');
       final viaProvider = await FastPalette.fromImageProvider(const AssetImage('assets/hd_baseline.jpg'));
 
-      expect(hd.info.format, PaletteDecodeFormat.jpegDcOnly);
-      expect(k4Base.info.format, PaletteDecodeFormat.jpegDcOnly);
+      expect(hd.info.format, anyOf(PaletteDecodeFormat.jpegSyncDc, PaletteDecodeFormat.jpegDcOnly));
+      expect(k4Base.info.format, anyOf(PaletteDecodeFormat.jpegSyncDc, PaletteDecodeFormat.jpegDcOnly));
       expect(k4Base.info.width, 3840);
       expect(k4Base.info.height, 2160);
       expect(k4Prog.info.format, PaletteDecodeFormat.jpegDcOnly);
@@ -185,8 +191,14 @@ void main() {
       expect(tiny.info.format, PaletteDecodeFormat.jpegFullIdct);
       expect(viaProvider.colors, equals(hd.colors));
 
-      // Progressive vs Baseline 4K DC-only must match closely
-      expect(_paletteDist(k4Base, k4Prog), lessThan(4.0));
+      // The default progressive scan omits one DC bit. With all refinements
+      // these two encodings of the same photograph must agree exactly.
+      final refined = await FastPalette.fromAsset(
+        'assets/photo_4k_progressive.jpg',
+        options: const PaletteOptions(refineProgressiveDc: true),
+      );
+      expect(refined.colors, k4Base.colors);
+      expect(_paletteDist(k4Base, k4Prog), lessThan(6.0));
       expect(_paletteDist(hd, pngRgba), lessThan(8.0));
 
       // Flutter ColorScheme + WCAG contrast
@@ -290,26 +302,25 @@ void main() {
         final tWu = await _benchAsync('fast_palette (wuJancey fallback, Isolate)', 2, 10, () async {
           await FastPalette.fromBytes(bytes, options: const PaletteOptions(mode: PaletteMode.wuJancey));
         });
-        final tFlDef = await _benchAsync('Flutter ColorScheme.fromImageProvider (default)', 2, 8, () async {
-          PaintingBinding.instance.imageCache.clear();
+        final tTheme = await _benchAsync('fast_palette (default + ColorScheme)', 2, 10, () async {
+          (await FastPalette.fromImageProvider(MemoryImage(bytes))).toColorScheme();
+        });
+        final tFlDef = await _benchAsync('Flutter ColorScheme.fromImageProvider (default)', 2, 10, () async {
           await ColorScheme.fromImageProvider(provider: MemoryImage(bytes));
         });
-        final tFlRes = await _benchAsync('Flutter ColorScheme.fromImageProvider (Res 112)', 2, 8, () async {
-          PaintingBinding.instance.imageCache.clear();
+        final tFlRes = await _benchAsync('Flutter ColorScheme.fromImageProvider (Res 112)', 2, 10, () async {
           await ColorScheme.fromImageProvider(provider: ResizeImage(MemoryImage(bytes), width: 112));
         });
         final tPg = await _benchAsync('palette_generator (fromImageProvider, 112)', 1, 5, () async {
-          PaintingBinding.instance.imageCache.clear();
           await pg.PaletteGenerator.fromImageProvider(MemoryImage(bytes), size: const Size(112, 112));
         });
         final tPgp = await _benchAsync('palette_generator_plus (fromImageProvider, 112)', 1, 5, () async {
-          PaintingBinding.instance.imageCache.clear();
           await pgp.PaletteGenerator.fromImageProvider(MemoryImage(bytes), size: const Size(112, 112));
         });
         print(
           '  => wuJancey/oklabPca: ${(tWu / tFp).toStringAsFixed(2)}x | '
-          'vs Flutter Def: ${(tFlDef / tFp).toStringAsFixed(1)}x | '
-          'vs Resize112: ${(tFlRes / tFp).toStringAsFixed(1)}x | '
+          'themes vs Flutter Def: ${(tFlDef / tTheme).toStringAsFixed(1)}x | '
+          'vs Resize112: ${(tFlRes / tTheme).toStringAsFixed(1)}x | '
           'vs palette_gen: ${(tPg / tFp).toStringAsFixed(1)}x | '
           'vs plus: ${(tPgp / tFp).toStringAsFixed(1)}x',
         );

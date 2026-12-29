@@ -18,17 +18,23 @@ double _exactMedian(List<double> sorted) {
 
 Future<(double, double)> _benchStats(int warmup, int runs, Future<void> Function() fn) async {
   for (var i = 0; i < warmup; i++) {
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
     await fn();
   }
   final t = <double>[];
   for (var i = 0; i < runs; i++) {
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
     final sw = Stopwatch()..start();
     await fn();
     sw.stop();
     t.add(sw.elapsedMicroseconds / 1000.0);
   }
   t.sort();
-  return (_exactMedian(t), t[((t.length - 1) * 0.95).floor()]);
+  return (_exactMedian(t), t[(t.length * 0.95).ceil() - 1]);
 }
 
 double _srgbToLin(int c8) {
@@ -142,29 +148,28 @@ void main() {
       final bytes = File('$dir/$fname').readAsBytesSync();
       PaletteResult? sample;
       final (tFp, p95Fp) = await _benchStats(3, 12, () async {
-        PaintingBinding.instance.imageCache.clear();
         sample = await FastPalette.fromBytes(bytes);
       });
+      final (tTheme, p95Theme) = await _benchStats(2, 10, () async {
+        (await FastPalette.fromImageProvider(MemoryImage(bytes))).toColorScheme();
+      });
       final (tDef, p95Def) = await _benchStats(2, 10, () async {
-        PaintingBinding.instance.imageCache.clear();
         await ColorScheme.fromImageProvider(provider: MemoryImage(bytes));
       });
       final (tRes, p95Res) = await _benchStats(2, 10, () async {
-        PaintingBinding.instance.imageCache.clear();
         await ColorScheme.fromImageProvider(provider: ResizeImage(MemoryImage(bytes), width: 112));
       });
       final (tPg, p95Pg) = await _benchStats(1, 6, () async {
-        PaintingBinding.instance.imageCache.clear();
         await pg.PaletteGenerator.fromImageProvider(MemoryImage(bytes), size: const Size(112, 112));
       });
       final (tPgm, p95Pgm) = await _benchStats(1, 6, () async {
-        PaintingBinding.instance.imageCache.clear();
         await pgm.PaletteGeneratorMaster.fromImageProvider(MemoryImage(bytes), size: const Size(112, 112));
       });
       print('  $label [fmt=${sample!.info.format.name}]:');
       print('    fast_palette:     med=${tFp.toStringAsFixed(2)} ms (p95 ${p95Fp.toStringAsFixed(2)})');
-      print('    ColorScheme(def): med=${tDef.toStringAsFixed(2)} ms (p95 ${p95Def.toStringAsFixed(2)}) [${(tDef / tFp).toStringAsFixed(1)}x]');
-      print('    Resize(112):      med=${tRes.toStringAsFixed(2)} ms (p95 ${p95Res.toStringAsFixed(2)}) [${(tRes / tFp).toStringAsFixed(1)}x]');
+      print('    fast_palette + scheme: med=${tTheme.toStringAsFixed(2)} ms (p95 ${p95Theme.toStringAsFixed(2)})');
+      print('    ColorScheme(def): med=${tDef.toStringAsFixed(2)} ms (p95 ${p95Def.toStringAsFixed(2)}) [${(tDef / tTheme).toStringAsFixed(1)}x]');
+      print('    Resize(112):      med=${tRes.toStringAsFixed(2)} ms (p95 ${p95Res.toStringAsFixed(2)}) [${(tRes / tTheme).toStringAsFixed(1)}x]');
       print('    palette_gen_mst:  med=${tPgm.toStringAsFixed(2)} ms (p95 ${p95Pgm.toStringAsFixed(2)}) [${(tPgm / tFp).toStringAsFixed(1)}x]');
       print('    palette_gen:      med=${tPg.toStringAsFixed(2)} ms (p95 ${p95Pg.toStringAsFixed(2)}) [${(tPg / tFp).toStringAsFixed(1)}x]');
     }
