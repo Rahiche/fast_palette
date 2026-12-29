@@ -73,11 +73,22 @@ class PaletteOptions {
   /// Whether to skip pixels with alpha < 128 (recommended for icons/PNGs).
   final bool ignoreTransparent;
 
-  /// Force full 8x8 IDCT decoding on JPEGs instead of compressed-domain DC-only.
+  /// Read available progressive JPEG DC refinement scans instead of stopping
+  /// at an interleaved first scan with one bit left (Al=1). This can improve
+  /// coarse JPEG colors at the cost of an extra scan and a DC grid.
+  /// It still uses block averages and does not decode AC details.
+  final bool refineProgressiveDc;
+
+  /// Include every pixel in native PNG quantization up to 16 megapixels.
+  /// Use this for thin lines and small accents. Larger PNGs keep a sampling
+  /// limit to avoid overflowing histogram sums. JPEG decoding is unaffected.
+  final bool densePng;
+
+  /// Request full JPEG decoding instead of 8x8 block averages.
   ///
-  /// By default, JPEGs with width >= 256 or height >= 256 use exact 8x8
-  /// block-averaged DC coefficients (zero IDCT, 10-30x faster) while smaller
-  /// JPEGs automatically decode full IDCT.
+  /// Native full IDCT supports interleaved baseline images. For progressive
+  /// images use the async Flutter API, which falls back to the full-size codec.
+  /// The native flag also disables the usual PNG sampling up to 16 MP.
   final bool forceFullJpegDecode;
 
   /// Skip k-means refinement and return initial centroids directly.
@@ -99,6 +110,8 @@ class PaletteOptions {
     this.sparseAc = false,
     this.ignoreTransparent = true,
     this.forceFullJpegDecode = false,
+    this.refineProgressiveDc = false,
+    this.densePng = false,
     this.wuOnly = false,
     this.usePureLloyd = false,
     this.fallbackResizeDimension = 112,
@@ -116,6 +129,8 @@ class PaletteOptions {
     }
     if (parallelJpeg && !forceFullJpegDecode && !sparseAc) flags |= 1 << 6;
     if (sparseAc) flags |= 1 << 7;
+    if (refineProgressiveDc) flags |= 1 << 8;
+    if (densePng) flags |= 1 << 9;
     return flags;
   }
 }

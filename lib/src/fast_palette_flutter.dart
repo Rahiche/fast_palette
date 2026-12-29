@@ -219,9 +219,17 @@ abstract final class FastPalette {
     Uint8List bytes,
     PaletteOptions options,
   ) async {
+    // Progressive JPEG full decoding is delegated to Flutter. Resizing here
+    // would silently discard the detail the caller requested.
+    final fullJpeg =
+        options.forceFullJpegDecode &&
+        bytes.length >= 2 &&
+        bytes[0] == 0xff &&
+        bytes[1] == 0xd8;
     final codec = await ui.instantiateImageCodec(
       bytes,
-      targetWidth: options.fallbackResizeDimension,
+      targetWidth: fullJpeg ? null : options.fallbackResizeDimension,
+      allowUpscaling: false,
     );
     try {
       final frame = await codec.getNextFrame();

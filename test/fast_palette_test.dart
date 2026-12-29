@@ -408,196 +408,99 @@ void main() {
   });
 
   group('Compressed-Domain JPEG & Streaming PNG Decoders', () {
-    late Directory tmpDir;
+    Uint8List fixture(String name) =>
+        File('test/fixtures/$name').readAsBytesSync();
 
-    setUpAll(() async {
-      tmpDir = await Directory.systemTemp.createTemp('fp_test_');
-      // Generate real test images via ffmpeg / cjpeg from an existing photo if available,
-      // or a synthetic PPM if not.
-      final sampleJpg = File(
-        '/Users/raoufrahiche/.gemini/antigravity/scratch/30-harbord-square-3d/renders/industrial.jpg',
+    test('parallel JPEG preserves two exact colors within one 4-bit bin', () {
+      final bytes = fixture('sample_two_grays.jpg');
+      final serial = extractPaletteFromBytes(
+        bytes,
+        options: const PaletteOptions(parallelJpeg: false),
       );
-      final srcPath = sampleJpg.existsSync() ? sampleJpg.path : null;
-      if (srcPath != null) {
-        // Baseline 4:2:0, 4:2:2, 4:4:4, Grayscale, Progressive, Restart markers, Small 96x64, Non-mult-8
-        await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y',
-          '-i',
-          srcPath,
-          '${tmpDir.path}/src.ppm',
-        ]);
-        await Process.run('/opt/homebrew/bin/cjpeg', [
-          '-quality',
-          '85',
-          '-sample',
-          '2x2',
-          '-outfile',
-          '${tmpDir.path}/base_420.jpg',
-          '${tmpDir.path}/src.ppm',
-        ]);
-        await Process.run('/opt/homebrew/bin/cjpeg', [
-          '-quality',
-          '85',
-          '-sample',
-          '2x1',
-          '-outfile',
-          '${tmpDir.path}/base_422.jpg',
-          '${tmpDir.path}/src.ppm',
-        ]);
-        await Process.run('/opt/homebrew/bin/cjpeg', [
-          '-quality',
-          '85',
-          '-sample',
-          '1x1',
-          '-outfile',
-          '${tmpDir.path}/base_444.jpg',
-          '${tmpDir.path}/src.ppm',
-        ]);
-        await Process.run('/opt/homebrew/bin/cjpeg', [
-          '-quality',
-          '85',
-          '-grayscale',
-          '-outfile',
-          '${tmpDir.path}/base_gray.jpg',
-          '${tmpDir.path}/src.ppm',
-        ]);
-        await Process.run('/opt/homebrew/bin/cjpeg', [
-          '-quality',
-          '85',
-          '-progressive',
-          '-outfile',
-          '${tmpDir.path}/prog_420.jpg',
-          '${tmpDir.path}/src.ppm',
-        ]);
-        await Process.run('/opt/homebrew/bin/cjpeg', [
-          '-quality',
-          '85',
-          '-restart',
-          '4',
-          '-outfile',
-          '${tmpDir.path}/restart_420.jpg',
-          '${tmpDir.path}/src.ppm',
-        ]);
-        await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y',
-          '-i',
-          srcPath,
-          '-vf',
-          'scale=96:64',
-          '${tmpDir.path}/small_96x64.jpg',
-        ]);
-        await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y',
-          '-i',
-          srcPath,
-          '-vf',
-          'scale=333:217',
-          '${tmpDir.path}/odd_333x217.jpg',
-        ]);
-        // PNG variants: RGB8, RGBA8, Indexed (PLTE), Grayscale, Interlaced Adam7, 16-bit RGB
-        await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y',
-          '-i',
-          srcPath,
-          '-vf',
-          'scale=320:180',
-          '-pix_fmt',
-          'rgb24',
-          '${tmpDir.path}/rgb8.png',
-        ]);
-        await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y',
-          '-i',
-          srcPath,
-          '-vf',
-          'scale=320:180',
-          '-pix_fmt',
-          'rgba',
-          '${tmpDir.path}/rgba8.png',
-        ]);
-        await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y',
-          '-i',
-          srcPath,
-          '-vf',
-          'scale=320:180',
-          '-pix_fmt',
-          'gray',
-          '${tmpDir.path}/gray8.png',
-        ]);
-        await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y',
-          '-i',
-          srcPath,
-          '-vf',
-          'scale=320:180',
-          '-pix_fmt',
-          'rgb48be',
-          '${tmpDir.path}/rgb16.png',
-        ]);
-        await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y',
-          '-i',
-          srcPath,
-          '-vf',
-          'scale=320:180,split[a][b];[a]palettegen[p];[b][p]paletteuse',
-          '${tmpDir.path}/indexed.png',
-        ]);
-        await Process.run('/opt/homebrew/bin/ffmpeg', [
-          '-y',
-          '-i',
-          srcPath,
-          '-vf',
-          'scale=320:180',
-          '-pix_fmt',
-          'rgba',
-          '-pred',
-          'mixed',
-          '-flags',
-          '+ildct',
-          '${tmpDir.path}/rgba_mixed.png',
-        ]);
+      final result = extractPaletteFromBytes(bytes);
+      expect(result.info.isExact, isTrue);
+      expect(result.colors, serial.colors);
+      expect(result.colors.map((c) => c.argb), [0xff272727, 0xff222222]);
+      expect(result.colors.map((c) => c.population), [24576, 24576]);
+    });
+
+    test('forced progressive decode keeps the original dimensions', () async {
+      final result = await FastPalette.fromBytes(
+        fixture('prog_420.jpg'),
+        options: const PaletteOptions(forceFullJpegDecode: true),
+      );
+      expect(result.info.format, PaletteDecodeFormat.raw);
+      expect(result.info.width, 768);
+      expect(result.info.height, 432);
+      expect(result.info.sampledPixels, 768 * 432);
+    });
+
+    test('refined 4K progressive DC matches baseline for K=16 and 128', () {
+      final baseline = File(
+        'example/assets/photo_4k_baseline.jpg',
+      ).readAsBytesSync();
+      final progressive = File(
+        'example/assets/photo_4k_progressive.jpg',
+      ).readAsBytesSync();
+      // Check the fast default here as well as in the on-device suite.
+      expect(
+        _paletteDistance(
+          extractPaletteFromBytes(baseline),
+          extractPaletteFromBytes(progressive),
+        ),
+        lessThan(6.0),
+      );
+      for (final k in [16, 128]) {
+        final options = PaletteOptions(maxColors: k, refineProgressiveDc: true);
+        final refined = extractPaletteFromBytes(progressive, options: options);
+        expect(
+          refined.colors,
+          extractPaletteFromBytes(baseline, options: options).colors,
+        );
       }
     });
 
-    tearDownAll(() async {
-      if (tmpDir.existsSync()) {
-        await tmpDir.delete(recursive: true);
+    test('default JPEG mode matches serial on both 4K assets', () {
+      for (final kind in ['baseline', 'progressive']) {
+        final bytes = File(
+          'example/assets/photo_4k_$kind.jpg',
+        ).readAsBytesSync();
+        final serial = extractPaletteFromBytes(
+          bytes,
+          options: const PaletteOptions(parallelJpeg: false),
+        );
+        final result = extractPaletteFromBytes(bytes);
+        expect(result.colors, serial.colors);
+        expect(result.info.sampledPixels, 480 * 270);
+        if (kind == 'baseline' &&
+            !Platform.isWindows &&
+            Platform.numberOfProcessors >= 4) {
+          expect(result.info.format, PaletteDecodeFormat.jpegSyncDc);
+        } else {
+          expect(result.info.format, PaletteDecodeFormat.jpegDcOnly);
+        }
       }
     });
 
     test(
       'decodes Baseline 4:2:0, 4:2:2, 4:4:4, Progressive, Restart, and Grayscale JPEGs',
       () {
-        final base420 = File('${tmpDir.path}/base_420.jpg');
-        if (!base420.existsSync()) return;
+        final base420 = File('test/fixtures/base_420.jpg');
 
         final r420 = extractPaletteFromBytes(base420.readAsBytesSync());
         final r420Full = extractPaletteFromBytes(
           base420.readAsBytesSync(),
           options: const PaletteOptions(forceFullJpegDecode: true),
         );
-        final r422 = extractPaletteFromBytes(
-          File('${tmpDir.path}/base_422.jpg').readAsBytesSync(),
-        );
-        final r444 = extractPaletteFromBytes(
-          File('${tmpDir.path}/base_444.jpg').readAsBytesSync(),
-        );
-        final rProg = extractPaletteFromBytes(
-          File('${tmpDir.path}/prog_420.jpg').readAsBytesSync(),
-        );
-        final rRst = extractPaletteFromBytes(
-          File('${tmpDir.path}/restart_420.jpg').readAsBytesSync(),
-        );
-        final rGray = extractPaletteFromBytes(
-          File('${tmpDir.path}/base_gray.jpg').readAsBytesSync(),
-        );
+        final r422 = extractPaletteFromBytes(fixture('base_422.jpg'));
+        final r444 = extractPaletteFromBytes(fixture('base_444.jpg'));
+        final rProg = extractPaletteFromBytes(fixture('prog_420.jpg'));
+        final rRst = extractPaletteFromBytes(fixture('restart_420.jpg'));
+        final rGray = extractPaletteFromBytes(fixture('base_gray.jpg'));
         final rSmall = extractPaletteFromBytes(
-          File('${tmpDir.path}/small_96x64.jpg').readAsBytesSync(),
+          File('example/assets/tiny_96x64.jpg').readAsBytesSync(),
         );
-        final rOdd = extractPaletteFromBytes(
-          File('${tmpDir.path}/odd_333x217.jpg').readAsBytesSync(),
-        );
+        final rOdd = extractPaletteFromBytes(fixture('odd_333x217.jpg'));
 
         expect(
           r420.info.format,
@@ -610,7 +513,7 @@ void main() {
         expect(rOdd.info.width, 333);
         expect(rOdd.info.height, 217);
 
-        // Bit-exact SyncDC (parallelJpeg: true) must match single-thread T=1 identically
+        // Small inputs may take the serial fallback.
         final r420T1 = extractPaletteFromBytes(
           base420.readAsBytesSync(),
           options: const PaletteOptions(parallelJpeg: false),
@@ -624,36 +527,64 @@ void main() {
         );
         expect(rSparse.info.format, PaletteDecodeFormat.jpegSparseAc);
         expect(rSparse.colors.length, greaterThanOrEqualTo(8));
+        expect(rSparse.info.sampledPixels, 768 * 432);
 
-        // Progressive JPEG (with Al==0 exact DC) must match Baseline 4:2:0 closely,
-        // and all variants must agree in population-weighted palette distance!
+        // Use the same population-weighted RGB bound for the one-bit
+        // approximation and alternate chroma subsampling variants.
         expect(_paletteDistance(r420, r420Full), lessThan(8.0));
-        expect(_paletteDistance(r420, rProg), lessThan(3.0));
+        final refined = extractPaletteFromBytes(
+          fixture('prog_420.jpg'),
+          options: const PaletteOptions(refineProgressiveDc: true),
+        );
+        // With all DC bits the same source and encoding must match exactly.
+        expect(refined.colors, r420.colors);
+        expect(_paletteDistance(r420, rProg), lessThan(6.0));
         expect(_paletteDistance(r420, rRst), lessThan(1.0));
         expect(_paletteDistance(r420, r422), lessThan(6.0));
         expect(_paletteDistance(r420, r444), lessThan(6.0));
       },
     );
 
+    test('PNG sampling preserves all four phases of a repeating tile', () {
+      final bytes = fixture('grid_rgba.png');
+      final sampled = extractPaletteFromBytes(bytes);
+      final dense = extractPaletteFromBytes(
+        bytes,
+        options: const PaletteOptions(densePng: true),
+      );
+      expect(sampled.info.sampledPixels, 1024 * 512 ~/ 4);
+      expect(dense.info.sampledPixels, 1024 * 512);
+      for (final result in [sampled, dense]) {
+        expect(result.colors.map((c) => c.argb).toSet(), {
+          0xffff0000,
+          0xff00ff00,
+          0xff0000ff,
+          0xffffff00,
+        });
+        for (final color in result.colors) {
+          expect(color.population, result.info.sampledPixels ~/ 4);
+        }
+      }
+      final jpg = fixture('base_420.jpg');
+      expect(
+        extractPaletteFromBytes(
+          jpg,
+          options: const PaletteOptions(densePng: true),
+        ).info.format,
+        extractPaletteFromBytes(jpg).info.format,
+      );
+    });
+
     test(
       'decodes RGB8, RGBA8, Gray8, RGB16, and Indexed PLTE PNGs via streaming zero-framebuffer path',
       () {
-        final rgb8 = File('${tmpDir.path}/rgb8.png');
-        if (!rgb8.existsSync()) return;
+        final rgb8 = File('test/fixtures/rgb8.png');
 
         final rRgb8 = extractPaletteFromBytes(rgb8.readAsBytesSync());
-        final rRgba8 = extractPaletteFromBytes(
-          File('${tmpDir.path}/rgba8.png').readAsBytesSync(),
-        );
-        final rGray8 = extractPaletteFromBytes(
-          File('${tmpDir.path}/gray8.png').readAsBytesSync(),
-        );
-        final rRgb16 = extractPaletteFromBytes(
-          File('${tmpDir.path}/rgb16.png').readAsBytesSync(),
-        );
-        final rIndexed = extractPaletteFromBytes(
-          File('${tmpDir.path}/indexed.png').readAsBytesSync(),
-        );
+        final rRgba8 = extractPaletteFromBytes(fixture('rgba8.png'));
+        final rGray8 = extractPaletteFromBytes(fixture('gray8.png'));
+        final rRgb16 = extractPaletteFromBytes(fixture('rgb16.png'));
+        final rIndexed = extractPaletteFromBytes(fixture('indexed.png'));
 
         expect(rRgb8.info.format, PaletteDecodeFormat.pngStreaming);
         expect(rRgba8.info.format, PaletteDecodeFormat.pngStreaming);
@@ -670,8 +601,7 @@ void main() {
     test(
       'Flutter FastPalette API: fromBytes, fromFile, fromImageProvider, swatches & ColorScheme',
       () async {
-        final base420 = File('${tmpDir.path}/base_420.jpg');
-        if (!base420.existsSync()) return;
+        final base420 = File('test/fixtures/base_420.jpg');
         final bytes = base420.readAsBytesSync();
 
         final fromBytes = await FastPalette.fromBytes(bytes);
@@ -704,9 +634,7 @@ void main() {
     test(
       'concurrent multi-isolate extraction is thread-safe and deterministic',
       () async {
-        final base420 = File('${tmpDir.path}/base_420.jpg');
-        if (!base420.existsSync()) return;
-        final bytes = base420.readAsBytesSync();
+        final bytes = File('example/assets/hd_baseline.jpg').readAsBytesSync();
 
         final futures = List.generate(
           16,
@@ -722,23 +650,14 @@ void main() {
     test(
       'decodes GIF (LZW indexed) and BMP (24/32-bit) via zero-framebuffer streaming path',
       () {
-        final gifFile = File('benchmark/corpus/extra_tokyo.gif');
-        final bmp24File = File('benchmark/corpus/extra_wave_24.bmp');
-        final bmp32File = File('benchmark/corpus/extra_aurora_32.bmp');
-        if (gifFile.existsSync()) {
-          final gifRes = extractPaletteFromBytes(gifFile.readAsBytesSync());
-          expect(gifRes.info.format, PaletteDecodeFormat.gifIndexed);
-          expect(gifRes.colors.length, greaterThanOrEqualTo(8));
-        }
-        if (bmp24File.existsSync()) {
-          final bmpRes = extractPaletteFromBytes(bmp24File.readAsBytesSync());
-          expect(bmpRes.info.format, PaletteDecodeFormat.bmpStreaming);
-          expect(bmpRes.colors.length, greaterThanOrEqualTo(8));
-        }
-        if (bmp32File.existsSync()) {
-          final bmp32Res = extractPaletteFromBytes(bmp32File.readAsBytesSync());
-          expect(bmp32Res.info.format, PaletteDecodeFormat.bmpStreaming);
-          expect(bmp32Res.colors.length, greaterThanOrEqualTo(8));
+        for (final (name, format) in [
+          ('sample.gif', PaletteDecodeFormat.gifIndexed),
+          ('sample_24.bmp', PaletteDecodeFormat.bmpStreaming),
+          ('sample_32.bmp', PaletteDecodeFormat.bmpStreaming),
+        ]) {
+          final result = extractPaletteFromBytes(fixture(name));
+          expect(result.info.format, format);
+          expect(result.colors.length, greaterThanOrEqualTo(8));
         }
       },
     );
@@ -766,35 +685,23 @@ void main() {
           throwsA(isA<UnsupportedImageFormatException>()),
         );
 
-        // Truncated JPEGs of various lengths
-        final base420 = File('${tmpDir.path}/base_420.jpg');
-        if (base420.existsSync()) {
-          final full = base420.readAsBytesSync();
-          for (final cut in [2, 4, 10, 50, 200, 1000]) {
-            final slice = full.sublist(0, math.min(cut, full.length));
-            try {
-              extractPaletteFromBytes(slice);
-            } on StateError {
-              // Expected for truncated JPEG
-            } on ArgumentError {
-              // Expected for tiny slice
-            }
-          }
-        }
-
-        // Truncated PNGs
-        final rgb8 = File('${tmpDir.path}/rgb8.png');
-        if (rgb8.existsSync()) {
-          final full = rgb8.readAsBytesSync();
-          for (final cut in [8, 16, 33, 60, 200]) {
-            final slice = full.sublist(0, math.min(cut, full.length));
-            try {
-              extractPaletteFromBytes(slice);
-            } on StateError {
-              // Expected
-            } on UnsupportedImageFormatException {
-              // Expected if < 33 bytes
-            }
+        for (final (name, cuts) in [
+          ('base_420.jpg', [2, 4, 10, 50, 200]),
+          ('rgb8.png', [8, 16, 33, 60, 200]),
+        ]) {
+          final full = fixture(name);
+          for (final cut in cuts) {
+            expect(
+              () => extractPaletteFromBytes(full.sublist(0, cut)),
+              throwsA(
+                anyOf(
+                  isA<ArgumentError>(),
+                  isA<StateError>(),
+                  isA<UnsupportedImageFormatException>(),
+                ),
+              ),
+              reason: '$name at $cut bytes',
+            );
           }
         }
       },

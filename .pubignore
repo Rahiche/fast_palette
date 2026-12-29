@@ -23,3 +23,5 @@ example/assets/photo_4k_progressive.jpg
 *.o
 .DS_Store
 **/.DS_Store
+/test/
+example/benchmark/
