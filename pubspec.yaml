@@ -2,7 +2,7 @@ name: fast_palette
 description: >-
   Sub-2 ms 4K DIN99d color palette extraction and 120Hz NV12 ambient video
   halos for Flutter and Dart, powered by zero-dependency C99 SIMD Build Hooks.
-version: 0.2.0
+version: 0.2.1
 homepage: https://rahiche.github.io/fast_palette/
 repository: https://github.com/Rahiche/fast_palette
 issue_tracker: https://github.com/Rahiche/fast_palette/issues

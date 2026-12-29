@@ -1,3 +1,7 @@
+## 0.2.1
+
+* Streamlined README with real-hardware showcase visuals (living room OLED TV halo and iPhone 16 Pro demos), updated v0.2.0 Flutter benchmark chart, and moved advanced API & methodology notes to `doc/USAGE.md`.
+
 ## 0.2.0
 
 * **DIN99d Perceptual Clustering (Default):** Switched default L1-PCA clustering coordinate space to Cui et al. (2002) `DIN99d` (`PaletteColorSpace.din99d`), cutting `K = 8/16` `CIEDE2000` RMSE by `-0.57` / `-0.44 ΔE₀₀` versus Oklab on unseen real DSLR photos — implemented identically in both the C99 SIMD engine and the pure-Dart Web fallback. (`PaletteColorSpace.oklab` remains selectable via `PaletteOptions(colorSpace: PaletteColorSpace.oklab)`.)
