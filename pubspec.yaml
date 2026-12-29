@@ -2,7 +2,7 @@ name: fast_palette
 description: >-
   Ultra-fast dominant color and Oklab palette extraction for Flutter and Dart,
   powered by zero-dependency C99 SIMD, Build Hooks, and real-time 120Hz support.
-version: 0.1.0
+version: 0.1.1
 homepage: https://rahiche.github.io/fast_palette/
 repository: https://github.com/Rahiche/fast_palette
 issue_tracker: https://github.com/Rahiche/fast_palette/issues

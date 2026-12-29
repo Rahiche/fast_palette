@@ -680,9 +680,24 @@ int32_t fp_quantize_oklab_pca_hist(
     return FP_OK;
   }
 
-  /* High-K grayscale on compressed image: delegate directly to 5-bit/1D path */
+  /* High-K grayscale on compressed image: true exact 256-level 1D Oklab quantization! */
   if (h->chroma_diff == 0u && max_colors > 16u) {
-    return fp_quantize_hist(h, max_colors, flags & ~FP_FLAG_EXPERIMENTAL_OKLAB_PCA, out_colors, out_count, out_info);
+    FpOklabPt gpts[256];
+    uint32_t gm = 0u;
+    for (uint32_t v = 0; v < 256u; ++v) {
+      if (h->gray[v] == 0u) continue;
+      float L, a, b;
+      fp_srgb_f32_to_oklab((float)v, (float)v, (float)v, &L, &a, &b);
+      gpts[gm].L = L;
+      gpts[gm].a = a;
+      gpts[gm].b = b;
+      gpts[gm].w = h->gray[v];
+      gm++;
+    }
+    if (gm > 0u) {
+      uint32_t polish = (flags & FP_FLAG_WU_ONLY) ? 0u : 3u;
+      return fp_pca_cluster_points(gpts, gm, max_colors, polish, 1, out_colors, out_count, out_info);
+    }
   }
 
   /* Collapse 5-bit FpHist into 4-bit exact-moment Oklab points (skipping 3D Wu prefix sum!) */

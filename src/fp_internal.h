@@ -31,6 +31,7 @@ typedef struct {
   /* Single-pass metadata */
   uint32_t total_pixels;
   uint32_t chroma_diff;
+  uint32_t gray[256]; /* Exact 8-bit monochrome histogram while chroma_diff == 0 (1 KB) */
 } FpHist;
 
 static inline int fp_hist_index(int r, int g, int b) {
@@ -80,6 +81,7 @@ static inline void fp_hist_add_rgb(FpHist* h, uint8_t r, uint8_t g, uint8_t b) {
 
   h->total_pixels += 1u;
   h->chroma_diff |= (uint32_t)((r ^ g) | (g ^ b));
+  if (h->chroma_diff == 0u) h->gray[r] += 1u;
   if (!h->exact_overflow) {
     fp_hist_track_exact(h, r, g, b, 1u);
   }
@@ -100,6 +102,7 @@ static inline void fp_hist_add_rgb_w(FpHist* h, uint8_t r, uint8_t g, uint8_t b,
 
   h->total_pixels += w;
   h->chroma_diff |= (uint32_t)((r ^ g) | (g ^ b));
+  if (h->chroma_diff == 0u) h->gray[r] += w;
   if (!h->exact_overflow) {
     fp_hist_track_exact(h, r, g, b, w);
   }
@@ -124,6 +127,22 @@ int32_t fp_decode_jpeg_to_hist(
 
 /* Streaming zero-framebuffer PNG decoder directly into FpHist. */
 int32_t fp_decode_png_to_hist(
+    const uint8_t* data,
+    size_t len,
+    uint32_t flags,
+    FpHist* hist,
+    FpImageInfo* info);
+
+/* Streaming zero-framebuffer GIF (GIF87a/89a) palette-index decoder. */
+int32_t fp_decode_gif_to_hist(
+    const uint8_t* data,
+    size_t len,
+    uint32_t flags,
+    FpHist* hist,
+    FpImageInfo* info);
+
+/* Streaming zero-framebuffer uncompressed BMP (8/24/32-bit) decoder. */
+int32_t fp_decode_bmp_to_hist(
     const uint8_t* data,
     size_t len,
     uint32_t flags,

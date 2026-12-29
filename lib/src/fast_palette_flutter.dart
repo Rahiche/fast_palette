@@ -43,13 +43,14 @@ extension PaletteResultFlutter on PaletteResult {
 /// High-level Flutter entrypoints for ultra-fast off-thread palette extraction.
 ///
 /// Automatically takes the compressed-domain C99 SIMD fast path (bypassing
-/// full GPU decode and `toByteData()` readback) whenever compressed JPEG/PNG
-/// bytes are available (`fromBytes`, `fromFile`, `fromAsset`, `MemoryImage`,
-/// `FileImage`, `AssetImage`), and seamlessly falls back to `ResizeImage` +
-/// native SIMD quantization for WebP/HEIC/AVIF/NetworkImage/Web.
+/// full GPU decode and `toByteData()` readback) whenever compressed
+/// JPEG/PNG/GIF/BMP bytes are available (`fromBytes`, `fromFile`, `fromAsset`,
+/// `MemoryImage`, `FileImage`, `AssetImage`), and seamlessly falls back to
+/// `ResizeImage` + native SIMD quantization for WebP/HEIC/AVIF/NetworkImage/Web.
 abstract final class FastPalette {
-  /// Extracts a palette off the UI thread from encoded image bytes (JPEG/PNG
-  /// fast path on native; automatic Flutter codec fallback for WebP/GIF/Web).
+  /// Extracts a palette off the UI thread from encoded image bytes
+  /// (JPEG/PNG/GIF/BMP fast path on native; automatic Flutter codec fallback
+  /// for WebP/HEIC/AVIF/Web).
   static Future<PaletteResult> fromBytes(
     Uint8List bytes, {
     PaletteOptions options = const PaletteOptions(),

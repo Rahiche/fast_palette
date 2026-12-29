@@ -31,11 +31,13 @@ extern "C" {
 #define FP_FLAG_EXPERIMENTAL_OKLAB_PCA (1u << 4) /* 64KB L1 AoS NEON lattice + Oblique Oklab-PCA split */
 
 /* Decoded format identifiers reported in FpImageInfo.format */
-#define FP_FMT_RAW          0
-#define FP_FMT_JPEG_DC      1
-#define FP_FMT_JPEG_IDCT    2
-#define FP_FMT_PNG          3
-#define FP_FMT_PNG_INDEXED  4
+#define FP_FMT_RAW           0
+#define FP_FMT_JPEG_DC       1
+#define FP_FMT_JPEG_IDCT     2
+#define FP_FMT_PNG           3
+#define FP_FMT_PNG_INDEXED   4
+#define FP_FMT_GIF_INDEXED   5
+#define FP_FMT_BMP_STREAMING 6
 
 #define FP_MAX_COLORS 256u
 

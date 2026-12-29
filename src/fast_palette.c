@@ -1,3 +1,7 @@
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#  define _POSIX_C_SOURCE 200112L
+#endif
+
 #include "fp_internal.h"
 
 #include <stdlib.h>
@@ -238,6 +242,11 @@ FP_EXPORT int32_t fp_quantize_encoded(
     dec_status = fp_decode_jpeg_to_hist(data, len, flags, h, &local_info);
   } else if (len >= 8u && data[0] == 0x89u && data[1] == 'P' && data[2] == 'N' && data[3] == 'G') {
     dec_status = fp_decode_png_to_hist(data, len, flags, h, &local_info);
+  } else if (len >= 14u && data[0] == 'G' && data[1] == 'I' && data[2] == 'F' &&
+             data[3] == '8' && (data[4] == '7' || data[4] == '9') && data[5] == 'a') {
+    dec_status = fp_decode_gif_to_hist(data, len, flags, h, &local_info);
+  } else if (len >= 54u && data[0] == 'B' && data[1] == 'M') {
+    dec_status = fp_decode_bmp_to_hist(data, len, flags, h, &local_info);
   } else {
     free(h);
     return FP_ERR_UNSUPPORTED_FMT;

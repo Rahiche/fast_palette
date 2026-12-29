@@ -2,6 +2,7 @@
 .github/
 benchmark/
 web_demo/
+doc/assets/
 build/
 **/build/
 .dart_tool/

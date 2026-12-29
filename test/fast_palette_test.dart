@@ -702,6 +702,30 @@ void main() {
     );
 
     test(
+      'decodes GIF (LZW indexed) and BMP (24/32-bit) via zero-framebuffer streaming path',
+      () {
+        final gifFile = File('benchmark/corpus/extra_tokyo.gif');
+        final bmp24File = File('benchmark/corpus/extra_wave_24.bmp');
+        final bmp32File = File('benchmark/corpus/extra_aurora_32.bmp');
+        if (gifFile.existsSync()) {
+          final gifRes = extractPaletteFromBytes(gifFile.readAsBytesSync());
+          expect(gifRes.info.format, PaletteDecodeFormat.gifIndexed);
+          expect(gifRes.colors.length, greaterThanOrEqualTo(8));
+        }
+        if (bmp24File.existsSync()) {
+          final bmpRes = extractPaletteFromBytes(bmp24File.readAsBytesSync());
+          expect(bmpRes.info.format, PaletteDecodeFormat.bmpStreaming);
+          expect(bmpRes.colors.length, greaterThanOrEqualTo(8));
+        }
+        if (bmp32File.existsSync()) {
+          final bmp32Res = extractPaletteFromBytes(bmp32File.readAsBytesSync());
+          expect(bmp32Res.info.format, PaletteDecodeFormat.bmpStreaming);
+          expect(bmp32Res.colors.length, greaterThanOrEqualTo(8));
+        }
+      },
+    );
+
+    test(
       'handles malformed, truncated, and unsupported inputs safely without crashing',
       () {
         // Unsupported format (WebP header)

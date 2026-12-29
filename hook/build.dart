@@ -19,6 +19,7 @@ void main(List<String> args) async {
         'src/fp_oklab_pca.c',
         'src/fp_jpeg.c',
         'src/fp_png.c',
+        'src/fp_extra_formats.c',
         'src/fast_palette.c',
       ],
       includes: ['src'],

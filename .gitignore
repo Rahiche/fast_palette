@@ -19,6 +19,17 @@ pubspec.lock
 *.a
 *.o
 benchmark/native_jpeg_bench
+benchmark/verify_c_claims
+benchmark/verify_c_claims_asan
+benchmark/verify_skip2
+benchmark/verify_skip2_asan
+benchmark/verify_extra_formats
+benchmark/verify_extra_formats_asan
+benchmark/*.dSYM/
+benchmark/aot_quantizer_bench
+benchmark/build_aot_cli/
+benchmark/corpus/
+benchmark/results/
 
 # Mobile & IDE artifacts
 example/ios/Pods/

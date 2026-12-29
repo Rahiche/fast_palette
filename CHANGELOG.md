@@ -1,3 +1,13 @@
+## 0.1.1
+
+* Fixed broken README images and doc links on `pub.dev` by switching to absolute GitHub URLs.
+* Added zero-dependency native C99 streaming decoders for **GIF** (`GIF87a`/`GIF89a` LZW index counting) and uncompressed **BMP** (8/24/32-bit, strict `BI_BITFIELDS` BGRA mask validation).
+* Added exact 256-level 1D grayscale quantization (`gray[256]`) on **encoded** grayscale inputs (matching the raw path; 4.4×–5.6× lower RMSE than 5-bit Wu at `K = 128`).
+* Added `SOF2` Progressive JPEG guard returning `FP_ERR_UNSUPPORTED_FMT` when `forceFullJpegDecode` is set or both dimensions are `< 256px` so Flutter falls back cleanly.
+* Fixed 4 UBSan signed-left-shift sites in `src/fp_jpeg.c` and added `_POSIX_C_SOURCE 200112L` in `src/fast_palette.c` for Linux `-std=c99` portability.
+* Register-pinned `bitbuf`/`nbits`/`out_pos` in PNG inflate loop (`src/fp_png.c`), cutting idle macOS 4K RGBA8 PNG latency to `~57.5 ms` E2E (`55.9 ms` native C).
+* Updated `PAPER.md`, `doc/BENCHMARKS.md`, and `doc/ARCHITECTURE.md` after two-model peer review with exact `CIEDE2000` (5-scene equal-weighted + 12-file tables), macOS `leaks` (`0 leaks`), `JCS_GRAYSCALE` `libjpeg-turbo` comparison, and cross-ecosystem / ambient TV lighting analysis.
+
 ## 0.1.0
 
 * Initial release of `fast_palette`: zero-dependency C99 SIMD (`~84 KB`) palette extraction for Flutter & Dart via Dart 3.10+ Build Hooks.

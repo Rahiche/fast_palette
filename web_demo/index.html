@@ -53,7 +53,7 @@
               <img id="heroImgB" class="hero-img" src="assets/wave.jpg" alt="" aria-hidden="true" />
               <div class="hero-hud">
                 <div class="hero-swatches" id="heroSwatches"></div>
-                <div class="hero-badge" id="heroBadge">5.5 ms</div>
+                <div class="hero-badge" id="heroBadge">4.3 ms</div>
               </div>
             </div>
           </div>
@@ -262,7 +262,7 @@
           <span class="pulse-dot live"></span>
           <span>Default Engine · L1-Oklab-PCA</span>
         </div>
-        <h2>Beyond Wu. 149 µs.</h2>
+        <h2>Beyond Wu. 139 µs.</h2>
         <div class="controls-bar">
           <div class="seg-group" id="expDeviceGroup">
             <button class="seg active" data-device="macos">macOS M3</button>
@@ -287,17 +287,17 @@
             <div class="exp-bar-row win">
               <span>L1-Oklab-PCA</span>
               <div class="exp-track"><div class="exp-fill" id="expBarPca" style="width:8%"></div></div>
-              <strong id="expValPca">0.15 ms</strong>
+              <strong id="expValPca">0.14 ms</strong>
             </div>
             <div class="exp-bar-row">
               <span>Standard Wu</span>
               <div class="exp-track"><div class="exp-fill muted" id="expBarStd" style="width:28%"></div></div>
-              <strong id="expValStd">0.52 ms</strong>
+              <strong id="expValStd">0.49 ms</strong>
             </div>
             <div class="exp-bar-row">
               <span>QuantizerCelebi</span>
               <div class="exp-track"><div class="exp-fill slow" style="width:100%"></div></div>
-              <strong id="expValCel">69.5 ms</strong>
+              <strong id="expValCel">38.0 ms</strong>
             </div>
           </div>
         </div>
@@ -311,7 +311,7 @@
             </div>
             <span class="ram-vs">vs</span>
             <div class="ram-block l2">
-              <strong>842 KB</strong>
+              <strong>847 KiB</strong>
               <span>L2 Wu Cube</span>
             </div>
           </div>
@@ -331,7 +331,7 @@
       </div>
     </section>
 
-    <!-- ==================== CHAPTER 6: SYMMETRIC UPSIDES & TRADE-OFFS ==================== -->
+    <!-- ==================== CHAPTER 6: UPSIDES & HONEST TECHNICAL TRADE-OFFS ==================== -->
     <section class="section tradeoffs-section" id="tradeoffs">
       <div class="section-head">
         <h2>The whole picture.</h2>
@@ -344,10 +344,10 @@
           <div class="bento-grid">
             <div class="bento-tile">
               <div class="tile-visual gauge-bars">
-                <span class="bar fast" style="width: 10%"></span>
+                <span class="bar fast" style="width: 8%"></span>
                 <span class="bar slow" style="width: 100%"></span>
               </div>
-              <div class="tile-title">4K JPEG in 3.9 ms</div>
+              <div class="tile-title">4K JPEG in 3.6 ms</div>
             </div>
 
             <div class="bento-tile">
@@ -361,10 +361,10 @@
 
             <div class="bento-tile">
               <div class="tile-visual chip-visual">
-                <span class="chip-box">84 KB</span>
+                <span class="chip-box">85 KB</span>
                 <span class="chip-sub">C99 SIMD</span>
               </div>
-              <div class="tile-title">Zero Rust · Zero Deps</div>
+              <div class="tile-title">JPEG · PNG · GIF · BMP</div>
             </div>
 
             <div class="bento-tile">
@@ -381,7 +381,7 @@
           </div>
         </div>
 
-        <!-- TRADE-OFFS (2x2 symmetric) -->
+        <!-- TECHNICAL TRADE-OFFS (2x2 symmetric — real technical trade-offs only) -->
         <div class="bento-col">
           <div class="col-pill warn">Trade-offs</div>
           <div class="bento-grid">
@@ -390,7 +390,7 @@
                 <span class="bar warn-bar" style="width: 85%"></span>
                 <span class="bar slow" style="width: 100%"></span>
               </div>
-              <div class="tile-title">4K PNG ≈ 1.1× <span class="tile-note">64 KB RAM</span></div>
+              <div class="tile-title">4K PNG ≈ 1.2× <span class="tile-note">~944 KiB RAM</span></div>
             </div>
 
             <div class="bento-tile warn-tile">
@@ -404,19 +404,19 @@
 
             <div class="bento-tile warn-tile">
               <div class="tile-visual fallback-flow">
-                <span>Web</span>
+                <span>&lt; 8×8 px</span>
                 <span class="arrow">→</span>
-                <span>WasmGC</span>
+                <span>DC Avg</span>
               </div>
-              <div class="tile-title">Pure-Dart Web Engine</div>
+              <div class="tile-title">Tiny-Dot Accents</div>
             </div>
 
             <div class="bento-tile warn-tile">
               <div class="tile-visual sdk-pill">
-                <span>Dart 3.10+</span>
-                <span>Flutter 3.38+</span>
+                <span>Oklab</span>
+                <span>vs CIELAB</span>
               </div>
-              <div class="tile-title">Build Hooks Required</div>
+              <div class="tile-title">−0.33 ΔE₀₀ vs Celebi</div>
             </div>
           </div>
         </div>

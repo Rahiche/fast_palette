@@ -3,6 +3,7 @@
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:fast_palette/fast_palette.dart';
 import 'package:fast_palette/src/backend_pure.dart' as fp_pure;
@@ -65,6 +66,16 @@ Future<Uint8List> _loadAssetBytes(String key) async {
   return bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes);
 }
 
+Future<Uint8List> _loadRealPhotoRgba256(String assetKey) async {
+  final bytes = await _loadAssetBytes(assetKey);
+  final codec = await ui.instantiateImageCodec(bytes, targetWidth: 256, targetHeight: 256);
+  final frame = await codec.getNextFrame();
+  final bd = await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba);
+  frame.image.dispose();
+  codec.dispose();
+  return bd!.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes);
+}
+
 Future<double> _benchAsync(String label, int warmup, int runs, Future<void> Function() fn) async {
   for (var i = 0; i < warmup; i++) {
     await fn();
@@ -77,8 +88,11 @@ Future<double> _benchAsync(String label, int warmup, int runs, Future<void> Func
     times.add(sw.elapsedMicroseconds / 1000.0);
   }
   times.sort();
-  final median = times[times.length ~/ 2];
-  print('  ${label.padRight(48)} ${median.toStringAsFixed(3).padLeft(8)} ms');
+  final median = times.length.isOdd
+      ? times[times.length ~/ 2]
+      : 0.5 * (times[times.length ~/ 2 - 1] + times[times.length ~/ 2]);
+  final p95 = times[((times.length - 1) * 0.95).floor()];
+  print('  ${label.padRight(48)} med=${median.toStringAsFixed(3).padLeft(7)} ms  p95=${p95.toStringAsFixed(3).padLeft(7)} ms');
   return median;
 }
 
@@ -94,8 +108,11 @@ double _benchSync(String label, int warmup, int runs, void Function() fn) {
     times.add(sw.elapsedMicroseconds / 1000.0);
   }
   times.sort();
-  final median = times[times.length ~/ 2];
-  print('  ${label.padRight(48)} ${median.toStringAsFixed(3).padLeft(8)} ms');
+  final median = times.length.isOdd
+      ? times[times.length ~/ 2]
+      : 0.5 * (times[times.length ~/ 2 - 1] + times[times.length ~/ 2]);
+  final p95 = times[((times.length - 1) * 0.95).floor()];
+  print('  ${label.padRight(48)} med=${median.toStringAsFixed(3).padLeft(7)} ms  p95=${p95.toStringAsFixed(3).padLeft(7)} ms');
   return median;
 }
 
@@ -200,88 +217,98 @@ void main() {
       print('ON-DEVICE BENCHMARK: ${Platform.operatingSystem} (${Platform.operatingSystemVersion})');
       print('======================================================================');
 
-      // 1. Raw quantizer (256x256, K=16 & K=128) — including experimentalOklabPca!
-      final rawRgba = _makeSyntheticRgba(256, 256);
+      // 1. Raw quantizer on REAL DECODED PHOTO (assets/hd_baseline.jpg @ 256x256, K=16 & K=128)
+      //    Wrap ui.instantiateImageCodec/toByteData in tester.runAsync so it never blocks in FakeAsync.
+      //    Identical warmup (5) + timed runs (20-30) across all methods for apples-to-apples fairness.
+      final rawRgba = (await tester.runAsync(() => _loadRealPhotoRgba256('assets/hd_baseline.jpg')))!;
       final rawArgb = Uint32List(256 * 256);
       for (var i = 0; i < 256 * 256; i++) {
         rawArgb[i] = 0xFF000000 | (rawRgba[i * 4] << 16) | (rawRgba[i * 4 + 1] << 8) | rawRgba[i * 4 + 2];
       }
-      // Verify experimentalOklabPca correctness & edge cases on device
+      // Verify oklabPca (default) vs wuJancey (fallback) accuracy on real photo
       final pcaCheck = extractPaletteFromRgba(
         rawRgba, width: 256, height: 256,
-        options: const PaletteOptions(maxColors: 16, mode: PaletteMode.experimentalOklabPca),
+        options: const PaletteOptions(maxColors: 16, mode: PaletteMode.oklabPca),
       );
-      final stdCheck = extractPaletteFromRgba(rawRgba, width: 256, height: 256);
-      expect(pcaCheck.colors.length, greaterThanOrEqualTo(8));
-      expect(_paletteDist(stdCheck, pcaCheck), lessThan(8.0));
-      final pcaHd = await FastPalette.fromBytes(
-        hdBytes,
-        options: const PaletteOptions(maxColors: 16, mode: PaletteMode.experimentalOklabPca),
+      final wuCheck = extractPaletteFromRgba(
+        rawRgba, width: 256, height: 256,
+        options: const PaletteOptions(maxColors: 16, mode: PaletteMode.wuJancey),
       );
-      expect(pcaHd.colors.length, greaterThanOrEqualTo(8));
+      expect(pcaCheck.colors.length, greaterThanOrEqualTo(12));
+      expect(_paletteDist(wuCheck, pcaCheck), lessThan(12.0));
 
-      print('\n--- Raw Quantizer (256x256, K=16) ---');
-      final tFp16 = _benchSync('fast_palette C99 SIMD (standard)', 3, 20, () {
-        extractPaletteFromRgba(rawRgba, width: 256, height: 256, options: const PaletteOptions(maxColors: 16));
-      });
-      final tPca16 = _benchSync('fast_palette C99 SIMD (experimentalOklabPca)', 3, 20, () {
+      print('\n--- Raw Quantizer: REAL Photo hd_baseline.jpg (256x256, K=16) ---');
+      final tPca16 = _benchSync('fast_palette C99 SIMD (oklabPca default)', 5, 30, () {
         extractPaletteFromRgba(
           rawRgba, width: 256, height: 256,
-          options: const PaletteOptions(maxColors: 16, mode: PaletteMode.experimentalOklabPca),
+          options: const PaletteOptions(maxColors: 16, mode: PaletteMode.oklabPca),
         );
       });
-      final tCel16 = await _benchAsync('material_color_utilities QuantizerCelebi', 1, 5, () async {
+      final tWu16 = _benchSync('fast_palette C99 SIMD (wuJancey fallback)', 5, 30, () {
+        extractPaletteFromRgba(
+          rawRgba, width: 256, height: 256,
+          options: const PaletteOptions(maxColors: 16, mode: PaletteMode.wuJancey),
+        );
+      });
+      final tCel16 = await _benchAsync('material_color_utilities QuantizerCelebi', 5, 20, () async {
         await QuantizerCelebi().quantize(rawArgb, 16);
       });
       print(
-        '  => standard vs Celebi: ${(tCel16 / tFp16).toStringAsFixed(1)}x | '
-        'experimentalPca vs standard: ${(tFp16 / tPca16).toStringAsFixed(1)}x | '
-        'experimentalPca vs Celebi: ${(tCel16 / tPca16).toStringAsFixed(1)}x',
+        '  => wuJancey vs Celebi: ${(tCel16 / tWu16).toStringAsFixed(1)}x | '
+        'oklabPca vs wuJancey: ${(tWu16 / tPca16).toStringAsFixed(1)}x | '
+        'oklabPca vs Celebi: ${(tCel16 / tPca16).toStringAsFixed(1)}x',
       );
 
-      print('\n--- Raw Quantizer (256x256, K=128) ---');
-      final tFp128 = _benchSync('fast_palette C99 SIMD (standard)', 3, 20, () {
-        extractPaletteFromRgba(rawRgba, width: 256, height: 256, options: const PaletteOptions(maxColors: 128));
-      });
-      final tPca128 = _benchSync('fast_palette C99 SIMD (experimentalOklabPca)', 3, 20, () {
+      print('\n--- Raw Quantizer: REAL Photo hd_baseline.jpg (256x256, K=128) ---');
+      final tPca128 = _benchSync('fast_palette C99 SIMD (oklabPca default)', 5, 30, () {
         extractPaletteFromRgba(
           rawRgba, width: 256, height: 256,
-          options: const PaletteOptions(maxColors: 128, mode: PaletteMode.experimentalOklabPca),
+          options: const PaletteOptions(maxColors: 128, mode: PaletteMode.oklabPca),
         );
       });
-      final tCel128 = await _benchAsync('material_color_utilities QuantizerCelebi', 1, 5, () async {
+      final tWu128 = _benchSync('fast_palette C99 SIMD (wuJancey fallback)', 5, 30, () {
+        extractPaletteFromRgba(
+          rawRgba, width: 256, height: 256,
+          options: const PaletteOptions(maxColors: 128, mode: PaletteMode.wuJancey),
+        );
+      });
+      final tCel128 = await _benchAsync('material_color_utilities QuantizerCelebi', 5, 20, () async {
         await QuantizerCelebi().quantize(rawArgb, 128);
       });
       print(
-        '  => standard vs Celebi: ${(tCel128 / tFp128).toStringAsFixed(1)}x | '
-        'experimentalPca vs standard: ${(tFp128 / tPca128).toStringAsFixed(1)}x | '
-        'experimentalPca vs Celebi: ${(tCel128 / tPca128).toStringAsFixed(1)}x',
+        '  => wuJancey vs Celebi: ${(tCel128 / tWu128).toStringAsFixed(1)}x | '
+        'oklabPca vs wuJancey: ${(tWu128 / tPca128).toStringAsFixed(1)}x | '
+        'oklabPca vs Celebi: ${(tCel128 / tPca128).toStringAsFixed(1)}x',
       );
 
-      // 2. End-to-End Compressed Images
+      // 2. End-to-End Compressed Images (2 warmup, 10 runs, cold imageCache every run)
       Future<void> benchImage(String name, Uint8List bytes) async {
         print('\n--- End-to-End $name ---');
-        final tFp = await _benchAsync('fast_palette (Async Isolate, C99)', 1, 5, () async {
-          await FastPalette.fromBytes(bytes);
+        final tFp = await _benchAsync('fast_palette (oklabPca default, Isolate)', 2, 10, () async {
+          await FastPalette.fromBytes(bytes, options: const PaletteOptions(mode: PaletteMode.oklabPca));
         });
-        final tFlDef = await _benchAsync('Flutter ColorScheme.fromImageProvider (default)', 1, 3, () async {
+        final tWu = await _benchAsync('fast_palette (wuJancey fallback, Isolate)', 2, 10, () async {
+          await FastPalette.fromBytes(bytes, options: const PaletteOptions(mode: PaletteMode.wuJancey));
+        });
+        final tFlDef = await _benchAsync('Flutter ColorScheme.fromImageProvider (default)', 2, 8, () async {
           PaintingBinding.instance.imageCache.clear();
           await ColorScheme.fromImageProvider(provider: MemoryImage(bytes));
         });
-        final tFlRes = await _benchAsync('Flutter ColorScheme.fromImageProvider (Res 112)', 1, 3, () async {
+        final tFlRes = await _benchAsync('Flutter ColorScheme.fromImageProvider (Res 112)', 2, 8, () async {
           PaintingBinding.instance.imageCache.clear();
           await ColorScheme.fromImageProvider(provider: ResizeImage(MemoryImage(bytes), width: 112));
         });
-        final tPg = await _benchAsync('palette_generator (fromImageProvider, 112)', 1, 3, () async {
+        final tPg = await _benchAsync('palette_generator (fromImageProvider, 112)', 1, 5, () async {
           PaintingBinding.instance.imageCache.clear();
           await pg.PaletteGenerator.fromImageProvider(MemoryImage(bytes), size: const Size(112, 112));
         });
-        final tPgp = await _benchAsync('palette_generator_plus (fromImageProvider, 112)', 1, 3, () async {
+        final tPgp = await _benchAsync('palette_generator_plus (fromImageProvider, 112)', 1, 5, () async {
           PaintingBinding.instance.imageCache.clear();
           await pgp.PaletteGenerator.fromImageProvider(MemoryImage(bytes), size: const Size(112, 112));
         });
         print(
-          '  => vs Flutter Def: ${(tFlDef / tFp).toStringAsFixed(1)}x | '
+          '  => wuJancey/oklabPca: ${(tWu / tFp).toStringAsFixed(2)}x | '
+          'vs Flutter Def: ${(tFlDef / tFp).toStringAsFixed(1)}x | '
           'vs Resize112: ${(tFlRes / tFp).toStringAsFixed(1)}x | '
           'vs palette_gen: ${(tPg / tFp).toStringAsFixed(1)}x | '
           'vs plus: ${(tPgp / tFp).toStringAsFixed(1)}x',

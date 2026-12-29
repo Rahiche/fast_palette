@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="doc/assets/hero_showcase.png" alt="fast_palette — Color at 120Hz" width="100%" />
-</p>
+![fast_palette — Color at 120Hz](https://raw.githubusercontent.com/Rahiche/fast_palette/main/doc/assets/hero_showcase.png)
 
 # fast_palette
 
@@ -10,21 +8,19 @@
 
 Extract dominant colors, rich palettes, readable text colors, and Material 3 themes in milliseconds — without freezing your UI, without bloated dependencies, and without any native setup. Works out of the box on **iOS, Android, macOS, Linux, Windows, and Web**.
 
-* **Blazing fast:** Extracts palettes from 4K photos in **~5 ms on iOS & Android** — **up to 650× faster** than legacy Flutter palette packages.\*
+* **Blazing fast:** Extracts palettes from 4K photos in **~4–8 ms on iOS & Android** — **up to 649× faster** than legacy Flutter palette packages.\*
 * **Zero UI stutter:** Keeps animations and scrolling locked at 120Hz, even across large photo feeds.\*
 * **True-to-life colors:** Captures vibrant neons, golden highlights, and subtle tones instead of washed-out averages.\*
-* **Built for live motion:** Fast enough to drive **60fps ambient video halos** and live camera lighting in real time.\*
-* **Tiny & zero-setup:** Ships with zero external libraries and compiles automatically on every Flutter platform.\*
+* **Built for live motion:** Fast enough to drive **60–120fps ambient video halos** and live camera lighting in real time.\*
+* **Tiny & zero-setup:** Ships an **~85 KB** zero-dependency native engine for **JPEG, PNG, GIF & BMP**, compiling automatically on every native Flutter platform.\*
 
 ---
 
 ## What Instant Color Unlocks
 
-<p align="center">
-  <img src="doc/assets/use_cases.png" alt="Real-world use cases: 60fps Video Halo, Fluid Media Theming, and 120Hz Photo Feeds" width="100%" />
-</p>
+![Real-world use cases: 60fps Video Halo, Fluid Media Theming, and 120Hz Photo Feeds](https://raw.githubusercontent.com/Rahiche/fast_palette/main/doc/assets/use_cases.png)
 
-* **Real-Time Video Halos:** Power YouTube Ambient / Apple TV+ style lighting around live video or camera streams with zero noticeable lag.
+* **Real-Time Video Halos:** Power YouTube Ambient / Apple TV+ style lighting around live video, camera streams, or physical TV LED bias lighting with zero noticeable lag.
 * **Instant Music & Media Players:** Fade into full-bleed album-art gradients and readable controls the moment a track loads.
 * **Effortless 120Hz Galleries:** Tint dozens of image cards in parallel while the user scrolls — no shimmer placeholders, no dropped frames.
 
@@ -32,13 +28,11 @@ Extract dominant colors, rich palettes, readable text colors, and Material 3 the
 
 ## Faster. Never Muddier.
 
-<p align="center">
-  <img src="doc/assets/speed_and_fidelity.png" alt="Speed and real palette fidelity comparison across Flutter packages" width="100%" />
-</p>
+![Speed and real palette fidelity comparison across Flutter packages](https://raw.githubusercontent.com/Rahiche/fast_palette/main/doc/assets/speed_and_fidelity.png)
 
 Other Flutter extractors either stall for over a second on high-resolution photos or trade away color accuracy to stay fast. **`fast_palette` gives you both** — instant results and richer, more accurate palettes on every photo.\*
 
-> Want the exact device numbers, perceptual accuracy scores, and head-to-head comparisons? Read the **[Full Benchmark Report →](doc/BENCHMARKS.md)** or the **[Short Technical Paper →](PAPER.md)**.
+> Want the exact device numbers, perceptual accuracy scores, and head-to-head comparisons? Read the **[Full Benchmark Report →](https://github.com/Rahiche/fast_palette/blob/main/doc/BENCHMARKS.md)** or the **[Short Technical Paper →](https://github.com/Rahiche/fast_palette/blob/main/PAPER.md)**.
 
 ---
 
@@ -46,7 +40,7 @@ Other Flutter extractors either stall for over a second on high-resolution photo
 
 ```yaml
 dependencies:
-  fast_palette: ^0.1.0
+  fast_palette: ^0.1.1
 ```
 
 ```dart
@@ -77,12 +71,12 @@ final framePalette = extractPaletteFromRgba(rgba, width: 256, height: 256);
 ## Learn More
 
 * **[Live Interactive Demo](https://rahiche.github.io/fast_palette/)** — Watch every Flutter package race in real time, compare visual color quality, and test live 60fps video halos.
-* **[Short Technical Paper](PAPER.md)** — High-level overview of how `fast_palette` achieves sub-millisecond extraction and its key findings.
-* **[Full Benchmarks & Quality Report](doc/BENCHMARKS.md)** — Complete iOS, Android, macOS, and accuracy tables across every image format.
-* **[Architecture & Trade-Offs](doc/ARCHITECTURE.md)** — Under-the-hood details and honest notes on PNGs, WebP/HEIC, and Flutter Web.
+* **[Short Technical Paper](https://github.com/Rahiche/fast_palette/blob/main/PAPER.md)** — Verified architecture, honest trade-offs, cross-ecosystem applicability, and ambient TV lighting notes.
+* **[Full Benchmarks & Quality Report](https://github.com/Rahiche/fast_palette/blob/main/doc/BENCHMARKS.md)** — Complete iOS, Android, macOS, and exact `CIEDE2000` tables across `K = 8, 16, 64, 128`.
+* **[Architecture & Trade-Offs](https://github.com/Rahiche/fast_palette/blob/main/doc/ARCHITECTURE.md)** — Under-the-hood details, system requirements, and honest notes on PNGs, WebP/HEIC, and micro-accents.
 
 ---
 
 <sub>
-\* <b>Notes & methodology:</b> Headline speed figures (~5 ms on iOS Simulator and Android AOT `--profile`, up to 650× faster vs. <code>palette_generator_plus</code> and up to 346× faster vs. <code>palette_generator</code>) reflect median cold extraction latency on 4K Progressive JPEGs; raw live-frame quantization runs in ~0.15–0.56 ms on 256×256 frames. 4K PNGs are ~1.1× faster than Flutter's built-in codec (with far lower memory and off-thread execution), non-JPEG/PNG formats automatically fall back to Flutter's codec, and Flutter Web uses a pure-Dart / WasmGC engine. Requires Dart 3.10+ / Flutter 3.38+. For complete test hardware, edge cases, and perceptual accuracy numbers, see the <a href="PAPER.md">Short Technical Paper</a>, <a href="doc/BENCHMARKS.md">Benchmarks &amp; Quality Report</a>, and <a href="doc/ARCHITECTURE.md">Architecture &amp; Trade-Offs</a>.
+\* <b>Notes &amp; methodology:</b> Headline speed figures (4.3–7.5 ms on 4K Progressive JPEGs across macOS M3, virtualized iOS 18.5 Simulator, and virtualized Android 17 AOT <code>--profile</code>; up to 649× faster vs. <code>palette_generator_plus</code> on 4K Baseline JPEG and up to 439× faster vs. discontinued <code>palette_generator</code> on 4K Progressive JPEG) reflect median cold extraction latency; raw live-frame quantization runs in 0.14–0.32 ms on 256×256 frames. 4K PNGs decode off-thread at ~57.5 ms (1.2× faster than Flutter's codec on idle CPU, ~34× less heap), WebP/HEIC/AVIF automatically fall back to Flutter's codec + native quantization, and Flutter Web uses a pure-Dart / WasmGC engine (requires Dart 3.10+ / Flutter 3.38+). For complete test hardware, edge cases, and perceptual accuracy numbers, see the <a href="https://github.com/Rahiche/fast_palette/blob/main/PAPER.md">Short Technical Paper</a>, <a href="https://github.com/Rahiche/fast_palette/blob/main/doc/BENCHMARKS.md">Benchmarks &amp; Quality Report</a>, and <a href="https://github.com/Rahiche/fast_palette/blob/main/doc/ARCHITECTURE.md">Architecture &amp; Trade-Offs</a>.
 </sub>

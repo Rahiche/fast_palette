@@ -73,6 +73,8 @@ PaletteImageInfo _parseInfo(Uint8List bytes) {
     2 => PaletteDecodeFormat.jpegFullIdct,
     3 => PaletteDecodeFormat.pngStreaming,
     4 => PaletteDecodeFormat.pngIndexed,
+    5 => PaletteDecodeFormat.gifIndexed,
+    6 => PaletteDecodeFormat.bmpStreaming,
     _ => PaletteDecodeFormat.raw,
   };
   return PaletteImageInfo(

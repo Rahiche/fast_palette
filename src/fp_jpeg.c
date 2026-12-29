@@ -130,7 +130,7 @@ static inline int jbits_receive_extend(JpegBits* b, int s) {
   b->nbits -= s;
   int threshold = 1 << (s - 1);
   if (v < threshold) {
-    v += (-1 << s) + 1;
+    v += (int)((~0u << s) + 1u);
   }
   return v;
 }
@@ -289,7 +289,7 @@ static void fp_idct_8x8(const int16_t in[64], uint8_t out[64]) {
     int s4 = in[i + 32], s5 = in[i + 40], s6 = in[i + 48], s7 = in[i + 56];
 
     if (s1 == 0 && s2 == 0 && s3 == 0 && s4 == 0 && s5 == 0 && s6 == 0 && s7 == 0) {
-      int dc = s0 << 2;
+      int dc = s0 * 4;
       tmp[i +  0] = dc; tmp[i +  8] = dc; tmp[i + 16] = dc; tmp[i + 24] = dc;
       tmp[i + 32] = dc; tmp[i + 40] = dc; tmp[i + 48] = dc; tmp[i + 56] = dc;
       continue;
@@ -299,8 +299,8 @@ static void fp_idct_8x8(const int16_t in[64], uint8_t out[64]) {
     int p1 = (p2 + p3) * IDCT_F2F(0.5411961);
     int t2 = p1 + p3 * IDCT_F2F(-1.847759065);
     int t3 = p1 + p2 * IDCT_F2F(0.765366865);
-    int t0 = (s0 + s4) << 12;
-    int t1 = (s0 - s4) << 12;
+    int t0 = (s0 + s4) * 4096;
+    int t1 = (s0 - s4) * 4096;
 
     int x0 = t0 + t3 + 512;
     int x3 = t0 - t3 + 512;
@@ -344,8 +344,8 @@ static void fp_idct_8x8(const int16_t in[64], uint8_t out[64]) {
     int p1 = (p2 + p3) * IDCT_F2F(0.5411961);
     int t2 = p1 + p3 * IDCT_F2F(-1.847759065);
     int t3 = p1 + p2 * IDCT_F2F(0.765366865);
-    int t0 = (s0 + s4) << 12;
-    int t1 = (s0 - s4) << 12;
+    int t0 = (s0 + s4) * 4096;
+    int t1 = (s0 - s4) * 4096;
 
     int x0 = t0 + t3 + (128 << 17) + (1 << 16);
     int x3 = t0 - t3 + (128 << 17) + (1 << 16);
@@ -969,6 +969,11 @@ int32_t fp_decode_jpeg_to_hist(
       }
 
       /* Case 2: Progressive JPEG (SOF2) or Multi-scan non-interleaved Baseline JPEG -> DC Grid */
+      if (d->is_progressive && ((flags & FP_FLAG_FORCE_FULL_DECODE) || (d->width < 256u && d->height < 256u))) {
+        /* Progressive full IDCT is not implemented; report unsupported so Flutter falls back cleanly. */
+        status = FP_ERR_UNSUPPORTED_FMT;
+        goto cleanup;
+      }
       if (d->is_progressive && ss > 0) {
         /* AC scan in Progressive JPEG: stop once all components have exact DC (Al == 0) */
         int all_ready = 1;
@@ -1018,7 +1023,7 @@ int32_t fp_decode_jpeg_to_hist(
               int s = jhuff_decode(&bits, dh);
               if (s < 0 || s > 15) { status = FP_ERR_CORRUPT_DATA; goto cleanup; }
               comp->dc_pred += jbits_receive_extend(&bits, s);
-              dc_grid[c][gidx] = (int16_t)(comp->dc_pred << al);
+              dc_grid[c][gidx] = (int16_t)((uint32_t)comp->dc_pred << al);
               if (!d->is_progressive && se > 0) {
                 if (!skip_ac_coeffs(&bits, ah_tbl)) { status = FP_ERR_CORRUPT_DATA; goto cleanup; }
               }
@@ -1059,7 +1064,7 @@ int32_t fp_decode_jpeg_to_hist(
                     int s = jhuff_decode(&bits, dh);
                     if (s < 0 || s > 15) { status = FP_ERR_CORRUPT_DATA; goto cleanup; }
                     comp->dc_pred += jbits_receive_extend(&bits, s);
-                    dc_grid[c][gidx] = (int16_t)(comp->dc_pred << al);
+                    dc_grid[c][gidx] = (int16_t)((uint32_t)comp->dc_pred << al);
                   } else {
                     int bit = jbits_get(&bits, 1);
                     if (bit) dc_grid[c][gidx] |= (int16_t)(1 << al);

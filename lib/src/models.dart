@@ -7,6 +7,8 @@ enum PaletteDecodeFormat {
   jpegFullIdct,
   pngStreaming,
   pngIndexed,
+  gifIndexed,
+  bmpStreaming,
 }
 
 /// Quantization engine mode.

@@ -2,108 +2,108 @@
   const DATA = window.FAST_PALETTE_DATA || [];
   const FP = window.FastPaletteJS;
 
-  // Real measured median timings (ms) from local macOS M3, iOS 18.5 Simulator, and Android 17 AOT Profile runs
+  // Verified median timings (ms) from local macOS M3, virtualized iOS 18.5 Simulator, and virtualized Android 17 AOT Profile runs
   const BENCH_MS = {
     ios: {
       jpeg4kProg: {
-        fast_palette: 5.5,
-        flutter_resize: 65.3,
-        flutter_default: 98.6,
-        palette_generator_master: 148.0,
-        palette_generator_plus: 1003.2,
-        palette_generator: 1370.3,
+        fast_palette: 4.67,
+        flutter_resize: 54.56,
+        flutter_default: 83.72,
+        palette_generator_master: 95.85,
+        palette_generator_plus: 853.49,
+        palette_generator: 1296.81,
       },
       jpeg4kBase: {
-        fast_palette: 9.1,
-        flutter_resize: 32.3,
-        flutter_default: 73.1,
-        palette_generator_master: 88.0,
-        palette_generator_plus: 1021.6,
-        palette_generator: 1384.6,
+        fast_palette: 6.03,
+        flutter_resize: 28.47,
+        flutter_default: 61.83,
+        palette_generator_master: 80.77,
+        palette_generator_plus: 802.19,
+        palette_generator: 1292.35,
       },
       jpegHd: {
-        fast_palette: 4.2,
-        flutter_resize: 26.7,
-        flutter_default: 31.3,
-        palette_generator_master: 18.5,
-        palette_generator_plus: 213.0,
-        palette_generator: 201.0,
+        fast_palette: 3.77,
+        flutter_resize: 28.26,
+        flutter_default: 29.55,
+        palette_generator_master: 15.53,
+        palette_generator_plus: 157.83,
+        palette_generator: 188.30,
       },
       png1080: {
-        fast_palette: 28.0,
-        flutter_resize: 42.0,
-        flutter_default: 52.0,
-        palette_generator_master: 38.0,
-        palette_generator_plus: 255.0,
-        palette_generator: 390.0,
+        fast_palette: 19.40,
+        flutter_resize: 33.37,
+        flutter_default: 33.61,
+        palette_generator_master: 30.66,
+        palette_generator_plus: 235.02,
+        palette_generator: 507.25,
       },
     },
     android: {
       jpeg4kProg: {
-        fast_palette: 5.7,
-        flutter_resize: 127.1,
-        flutter_default: 241.2,
-        palette_generator_master: 310.0,
-        palette_generator_plus: 3715.8,
-        palette_generator: 1893.7,
+        fast_palette: 7.54,
+        flutter_resize: 98.86,
+        flutter_default: 179.13,
+        palette_generator_master: 95.85,
+        palette_generator_plus: 3844.93,
+        palette_generator: 1730.05,
       },
       jpeg4kBase: {
-        fast_palette: 30.4,
-        flutter_resize: 281.0,
-        flutter_default: 567.9,
-        palette_generator_master: 620.0,
-        palette_generator_plus: 5221.2,
-        palette_generator: 6770.0,
+        fast_palette: 7.34,
+        flutter_resize: 44.01,
+        flutter_default: 123.02,
+        palette_generator_master: 80.77,
+        palette_generator_plus: 4763.46,
+        palette_generator: 1788.79,
       },
       jpegHd: {
-        fast_palette: 16.1,
-        flutter_resize: 214.7,
-        flutter_default: 298.5,
-        palette_generator_master: 240.0,
-        palette_generator_plus: 3220.3,
-        palette_generator: 967.2,
+        fast_palette: 3.51,
+        flutter_resize: 50.29,
+        flutter_default: 71.79,
+        palette_generator_master: 15.53,
+        palette_generator_plus: 526.27,
+        palette_generator: 333.41,
       },
       png1080: {
-        fast_palette: 34.0,
-        flutter_resize: 78.0,
-        flutter_default: 92.0,
-        palette_generator_master: 85.0,
-        palette_generator_plus: 640.0,
-        palette_generator: 780.0,
+        fast_palette: 19.40,
+        flutter_resize: 33.37,
+        flutter_default: 33.61,
+        palette_generator_master: 30.66,
+        palette_generator_plus: 235.02,
+        palette_generator: 507.25,
       },
     },
     macos: {
       jpeg4kProg: {
-        fast_palette: 3.9,
-        flutter_resize: 43.5,
-        flutter_default: 65.7,
-        palette_generator_master: 137.4,
-        palette_generator_plus: 887.8,
-        palette_generator: 1352.3,
+        fast_palette: 4.26,
+        flutter_resize: 42.27,
+        flutter_default: 63.98,
+        palette_generator_master: 95.85,
+        palette_generator_plus: 753.36,
+        palette_generator: 1870.77,
       },
       jpeg4kBase: {
-        fast_palette: 7.3,
-        flutter_resize: 24.2,
-        flutter_default: 47.4,
-        palette_generator_master: 71.3,
-        palette_generator_plus: 654.7,
-        palette_generator: 1296.2,
+        fast_palette: 5.29,
+        flutter_resize: 24.18,
+        flutter_default: 46.91,
+        palette_generator_master: 80.77,
+        palette_generator_plus: 735.70,
+        palette_generator: 1850.47,
       },
       jpegHd: {
-        fast_palette: 3.2,
-        flutter_resize: 19.8,
-        flutter_default: 23.4,
-        palette_generator_master: 13.8,
-        palette_generator_plus: 128.0,
-        palette_generator: 223.7,
+        fast_palette: 2.91,
+        flutter_resize: 20.46,
+        flutter_default: 23.67,
+        palette_generator_master: 15.53,
+        palette_generator_plus: 126.65,
+        palette_generator: 258.83,
       },
       png1080: {
-        fast_palette: 26.7,
-        flutter_resize: 37.7,
-        flutter_default: 48.6,
-        palette_generator_master: 33.0,
-        palette_generator_plus: 230.1,
-        palette_generator: 378.0,
+        fast_palette: 19.40,
+        flutter_resize: 33.37,
+        flutter_default: 33.61,
+        palette_generator_master: 30.66,
+        palette_generator_plus: 235.02,
+        palette_generator: 507.25,
       },
     },
   };
@@ -730,12 +730,12 @@
       ctx.fillStyle = '#34d399';
       ctx.font = `700 ${12 * dpr}px 'JetBrains Mono', monospace`;
       ctx.textAlign = 'right';
-      ctx.fillText('DONE · 3.9 ms ✓', padX + trackW + botBoxW * 0.5, botY - 58 * dpr);
+      ctx.fillText('DONE · 4.3 ms ✓', padX + trackW + botBoxW * 0.5, botY - 58 * dpr);
     }
     ctx.fillStyle = topP >= 0.99 ? 'rgba(248,113,113,0.9)' : 'rgba(255,255,255,0.48)';
     ctx.font = `600 ${11.5 * dpr}px 'JetBrains Mono', monospace`;
     ctx.textAlign = 'right';
-    ctx.fillText(topP >= 0.99 ? '65–1,350 ms' : `${Math.round(topP * 100)}%`, padX + trackW + topBoxW * 0.5, topY - 56 * dpr);
+    ctx.fillText(topP >= 0.99 ? '64–1,871 ms' : `${Math.round(topP * 100)}%`, padX + trackW + topBoxW * 0.5, topY - 56 * dpr);
   }
 
   function onScrollXray() {
@@ -1348,9 +1348,9 @@
   const expCanvas = document.getElementById('expCanvas');
   const expCtx = expCanvas ? expCanvas.getContext('2d') : null;
   const EXP_BENCH = {
-    macos: { pca: 0.149, std: 0.516, cel: 69.53 },
-    ios: { pca: 0.288, std: 0.528, cel: 19.80 },
-    android: { pca: 0.557, std: 2.145, cel: 637.8 },
+    macos: { pca: 0.139, std: 0.489, cel: 37.95 },
+    ios: { pca: 0.218, std: 0.456, cel: 22.18 },
+    android: { pca: 0.319, std: 0.428, cel: 71.40 },
   };
   let expDevice = 'macos';
 

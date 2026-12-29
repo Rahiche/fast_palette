@@ -672,29 +672,98 @@ static int inf_run(InfStream* s, PngRowSink* sink) {
         }
       }
 
-      /* Fast linear LZ77 inflate loop (bulk memcpy on non-overlapping matches!) */
+      /* Fast linear LZ77 inflate loop (register-pinned bitbuf/nbits/out_pos + bulk memcpy!) */
       uint8_t* out = s->out;
+      uint32_t out_pos = s->out_pos;
+      uint64_t bitbuf = s->bitbuf;
+      int nbits = s->nbits;
+      const uint16_t* lit_fast = lit_huff.fast;
+      const uint16_t* dist_fast = dist_huff.fast;
       for (;;) {
-        if (s->out_pos >= INF_FLUSH_MARK) {
+        if (out_pos >= INF_FLUSH_MARK) {
+          s->out_pos = out_pos;
+          s->bitbuf = bitbuf;
+          s->nbits = nbits;
           inf_flush_and_slide(s, sink);
+          out_pos = s->out_pos;
           if (sink->done || sink->error) break;
         }
-        int sym = inf_decode(s, &lit_huff);
+        if (nbits < 15) {
+          s->bitbuf = bitbuf;
+          s->nbits = nbits;
+          inf_refill(s);
+          bitbuf = s->bitbuf;
+          nbits = s->nbits;
+        }
+        int sym;
+        uint16_t le = lit_fast[bitbuf & INF_FAST_MASK];
+        if (le != 0u) {
+          int llen = le & 15;
+          if (nbits < llen) return FP_ERR_CORRUPT_DATA;
+          bitbuf >>= llen;
+          nbits -= llen;
+          sym = le >> 4;
+        } else {
+          s->bitbuf = bitbuf;
+          s->nbits = nbits;
+          sym = inf_decode(s, &lit_huff);
+          bitbuf = s->bitbuf;
+          nbits = s->nbits;
+        }
         if (sym < 0) return FP_ERR_CORRUPT_DATA;
         if (sym < 256) {
-          out[s->out_pos++] = (uint8_t)sym;
+          out[out_pos++] = (uint8_t)sym;
         } else if (sym == 256) {
           break;
         } else {
           int li = sym - 257;
           if (li < 0 || li >= 29) return FP_ERR_CORRUPT_DATA;
-          uint32_t match_len = (uint32_t)kLenBase[li] + inf_bits(s, kLenExtra[li]);
-          int di = inf_decode(s, &dist_huff);
+          int lextra = kLenExtra[li];
+          uint32_t match_len = (uint32_t)kLenBase[li];
+          if (lextra > 0) {
+            if (nbits < lextra) {
+              s->bitbuf = bitbuf; s->nbits = nbits;
+              inf_refill(s);
+              bitbuf = s->bitbuf; nbits = s->nbits;
+            }
+            match_len += (uint32_t)(bitbuf & ((1ULL << lextra) - 1ULL));
+            bitbuf >>= lextra;
+            nbits -= lextra;
+          }
+          if (nbits < 15) {
+            s->bitbuf = bitbuf; s->nbits = nbits;
+            inf_refill(s);
+            bitbuf = s->bitbuf; nbits = s->nbits;
+          }
+          int di;
+          uint16_t de = dist_fast[bitbuf & INF_FAST_MASK];
+          if (de != 0u) {
+            int dlen = de & 15;
+            if (nbits < dlen) return FP_ERR_CORRUPT_DATA;
+            bitbuf >>= dlen;
+            nbits -= dlen;
+            di = de >> 4;
+          } else {
+            s->bitbuf = bitbuf; s->nbits = nbits;
+            di = inf_decode(s, &dist_huff);
+            bitbuf = s->bitbuf; nbits = s->nbits;
+          }
           if (di < 0 || di >= 30) return FP_ERR_CORRUPT_DATA;
-          uint32_t dist = (uint32_t)kDistBase[di] + inf_bits(s, kDistExtra[di]);
-          if (dist == 0u || dist > s->out_pos) return FP_ERR_CORRUPT_DATA;
+          int dextra = kDistExtra[di];
+          uint32_t dist = (uint32_t)kDistBase[di];
+          if (dextra > 0) {
+            if (nbits < dextra) {
+              s->bitbuf = bitbuf; s->nbits = nbits;
+              inf_refill(s);
+              bitbuf = s->bitbuf; nbits = s->nbits;
+            }
+            dist += (uint32_t)(bitbuf & ((1ULL << dextra) - 1ULL));
+            bitbuf >>= dextra;
+            nbits -= dextra;
+          }
+          if (dist == 0u || dist > out_pos) return FP_ERR_CORRUPT_DATA;
 
-          uint8_t* dst = out + s->out_pos;
+          uint8_t* dst = out + out_pos;
           const uint8_t* src = dst - dist;
           if (dist >= match_len) {
             memcpy(dst, src, match_len);
@@ -703,9 +772,12 @@ static int inf_run(InfStream* s, PngRowSink* sink) {
           } else {
             for (uint32_t k = 0; k < match_len; ++k) dst[k] = src[k];
           }
-          s->out_pos += match_len;
+          out_pos += match_len;
         }
       }
+      s->out_pos = out_pos;
+      s->bitbuf = bitbuf;
+      s->nbits = nbits;
     } else {
       return FP_ERR_CORRUPT_DATA;
     }
